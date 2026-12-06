@@ -36,6 +36,14 @@ internal static class Widgets
 
     public static void Heading(FontAwesomeIcon icon, string title)
     {
+        if (!Theme.Enabled)
+        {
+            ImGui.Spacing();
+            ImGui.TextUnformatted(title);
+            ImGui.Separator();
+            return;
+        }
+
         Icon(icon, Theme.Accent);
         ImGui.SameLine(0f, Theme.Px(Theme.Space.Sm));
         ImGui.TextUnformatted(title);
@@ -53,6 +61,11 @@ internal static class Widgets
 
     public static bool Toggle(string label, ref bool value)
     {
+        if (!Theme.Enabled)
+        {
+            return ImGui.Checkbox(label, ref value);
+        }
+
         var frame = ImGui.GetFrameHeight();
         var height = MathF.Round(frame * 0.7f);
         var width = MathF.Round(height * 1.8f);
@@ -158,6 +171,11 @@ internal static class Widgets
 
     public static bool LinkButton(string id, FontAwesomeIcon icon, string label)
     {
+        if (!Theme.Enabled)
+        {
+            return ImGui.Button($"{label}##{id}");
+        }
+
         var glyph = icon.ToIconString();
         var height = ImGui.GetFrameHeight();
         var padding = Theme.Px(8f);
@@ -222,6 +240,13 @@ internal static class Widgets
     // Frame-high like HelpMarker, with the pill centred in it.
     public static void Badge(string text)
     {
+        if (!Theme.Enabled)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextDisabled(text);
+            return;
+        }
+
         var textSize = ImGui.CalcTextSize(text);
         var padding = Theme.Px(BadgePadding);
         var frame = ImGui.GetFrameHeight();
@@ -259,9 +284,18 @@ internal static class Widgets
         private readonly bool _autoHeight;
         private readonly bool _visible;
         private readonly float _padding;
+        private readonly bool _custom;
 
         public CardScope(string id, float width, float height, float padding)
         {
+            // without the custom look a card is only an id scope
+            _custom = Theme.Enabled;
+            if (!_custom)
+            {
+                ImGui.PushID(id);
+                return;
+            }
+
             _padding = padding;
             _key = ImGui.GetID(id);
             _autoHeight = height <= 0f;
@@ -283,6 +317,12 @@ internal static class Widgets
 
         public void Dispose()
         {
+            if (!_custom)
+            {
+                ImGui.PopID();
+                return;
+            }
+
             // A clipped card lays nothing out, so its measurement would be wrong.
             if (_autoHeight && _visible)
             {

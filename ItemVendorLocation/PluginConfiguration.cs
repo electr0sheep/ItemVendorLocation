@@ -27,6 +27,7 @@ public class PluginConfiguration : IPluginConfiguration
     public Vector4 ShopHighlightColor { get; set; } = ImGuiColors.DalamudRed;
     public VirtualKey SearchDisplayModifier { get; set; } = VirtualKey.NO_KEY;
     public AccentColor Accent { get; set; } = AccentColor.Gold;
+    public bool UseCustomUi { get; set; } = true;
 #if DEBUG
     public int BuildDebugVendorInfo { get; set; } = 0;
 #endif

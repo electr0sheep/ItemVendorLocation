@@ -263,6 +263,11 @@ public class VendorResultsWindow : ThemedWindow
 
         var cardHeight = MathF.Max(ImGui.GetContentRegionAvail().Y, Theme.Px(60f));
         using var card = Widgets.Card("VendorListChild", 0f, cardHeight, Theme.Space.Sm);
+        if (!Theme.Enabled)
+        {
+            DrawTable();
+            return;
+        }
 
         // Compact frames inside the table, so a row is only as tall as its location button.
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, Theme.Px(10f, 3f));
@@ -280,7 +285,7 @@ public class VendorResultsWindow : ThemedWindow
     private void DrawHeader()
     {
         var vendorCount = _itemToDisplay.NpcInfos.Count;
-        const string help = "You can right-click the button to copy vendor info to clipboard";
+        const string help = "You can right-click the map button to copy vendor info to clipboard";
 
         ImGui.AlignTextToFramePadding();
         ImGui.Text(_itemToDisplay.Name);
@@ -393,7 +398,12 @@ public class VendorResultsWindow : ThemedWindow
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                // the stock buttons leave the cursor alone, so only match the custom ones
+                if (Theme.Enabled)
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                }
+
                 ImGui.SetTooltip($"Teleport to {aetheryte.PlaceName.Value.Name.ExtractText()}");
             }
         }

@@ -22,9 +22,16 @@ internal static class Theme
     public static readonly Vector4 ButtonHover = Hex(0x373B43);
     public static readonly Vector4 ButtonActive = Hex(0x42464F);
 
-    public static readonly Vector4 Text = Hex(0xECEDEF);
-    public static readonly Vector4 TextMuted = Hex(0xA2A6AE);
-    public static readonly Vector4 TextFaint = Hex(0x6A6F78);
+    private static readonly Vector4 CustomText = Hex(0xECEDEF);
+    private static readonly Vector4 CustomTextMuted = Hex(0xA2A6AE);
+    private static readonly Vector4 CustomTextFaint = Hex(0x6A6F78);
+
+    // Off while a window uses stock controls in the user's own Dalamud style, set per window by ThemedWindow
+    public static bool Enabled { get; set; } = true;
+
+    public static Vector4 Text => Enabled ? CustomText : StyleColor(ImGuiCol.Text);
+    public static Vector4 TextMuted => Enabled ? CustomTextMuted : StyleColor(ImGuiCol.TextDisabled);
+    public static Vector4 TextFaint => Enabled ? CustomTextFaint : StyleColor(ImGuiCol.TextDisabled);
 
     public static AccentColor Current { get; private set; }
     public static Vector4 Accent { get; private set; }
@@ -164,6 +171,8 @@ internal static class Theme
     }
 
     private const float FramePaddingY = 6f;
+
+    private static Vector4 StyleColor(ImGuiCol color) => ImGui.GetStyle().Colors[(int)color];
 
     private static Vector4 Hex(uint rgb) => new(
         ((rgb >> 16) & 0xFF) / 255f,

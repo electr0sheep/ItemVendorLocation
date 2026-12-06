@@ -285,6 +285,20 @@ Searching with /pvendor works either way."))
         using var card = Widgets.Card("appearance");
         Widgets.Heading(FontAwesomeIcon.Palette, "Appearance");
 
+        var useCustomUi = Service.Configuration.UseCustomUi;
+        if (ToggleSetting("Use Custom UI", ref useCustomUi, @"If enabled, the plugin's windows use their own look.
+
+If disabled, they use standard controls and follow your Dalamud style."))
+        {
+            Service.Configuration.UseCustomUi = useCustomUi;
+            Service.Configuration.Save();
+        }
+
+        if (!Theme.Enabled)
+        {
+            return;
+        }
+
         ImGui.AlignTextToFramePadding();
         ImGui.Text("Accent Color");
         foreach (var accent in Enum.GetValues<AccentColor>())

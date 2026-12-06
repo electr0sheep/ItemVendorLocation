@@ -16,7 +16,8 @@ public abstract class ThemedWindow : Window
 
     public override void PreDraw()
     {
-        _theme = Theme.Push(WindowPadding);
+        Theme.Enabled = Service.Configuration.UseCustomUi;
+        _theme = Theme.Enabled ? Theme.Push(WindowPadding) : null;
     }
 
     public override void PostDraw()
@@ -27,6 +28,12 @@ public abstract class ThemedWindow : Window
 
     public sealed override void Draw()
     {
+        if (!Theme.Enabled)
+        {
+            DrawContent();
+            return;
+        }
+
         if (!Flags.HasFlag(ImGuiWindowFlags.NoTitleBar))
         {
             Theme.TitleAccent();

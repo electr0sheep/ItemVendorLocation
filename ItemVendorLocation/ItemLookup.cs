@@ -51,6 +51,8 @@ public partial class ItemLookup
     private readonly Dictionary<uint, NpcLocation> _npcLocations = new();
     // Npcs the Level sheet lists in territories split over several maps (floors, subdivisions)
     private readonly Dictionary<uint, List<Level>> _subMapNpcs = new();
+    // Item ids by the npc that sells them
+    private readonly Dictionary<uint, List<uint>> _npcItems = new();
 
     private readonly EventHandlerType[] _eventHandlerTypes;
 
@@ -94,6 +96,7 @@ public partial class ItemLookup
         BuildSharedFateZones();
         BuildVendors();
         AddAchievementItem();
+        BuildNpcItems();
 #if DEBUG
         Dictionary<string, uint> noLocationNpcs = new();
         foreach (var items in _itemDataMap)
@@ -594,6 +597,27 @@ public partial class ItemLookup
     public NpcLocation? GetNpcLocation(uint npcId)
     {
         return _npcLocations.TryGetValue(npcId, out var npcInfo) ? npcInfo : null;
+    }
+
+    public List<uint>? GetNpcItems(uint npcId)
+    {
+        return _npcItems.TryGetValue(npcId, out var items) ? items : null;
+    }
+
+    private void BuildNpcItems()
+    {
+        foreach (var (itemId, itemInfo) in _itemDataMap)
+        {
+            foreach (var npcInfo in itemInfo.NpcInfos ?? [])
+            {
+                if (!_npcItems.TryGetValue(npcInfo.Id, out var items))
+                {
+                    _npcItems[npcInfo.Id] = items = new();
+                }
+
+                items.Add(itemId);
+            }
+        }
     }
 
     public Dictionary<uint, ItemInfo> GetItems()

@@ -32,14 +32,23 @@ namespace ItemVendorLocation.Models
             return NpcInfos!.Any(i => i.ShopName != null);
         }
 
-        public void ApplyFilters()
+        // A copy with the result filters applied, the lookup's own copy stays complete
+        public ItemInfo Filtered()
         {
-            FilterDuplicates();
-            FilterNoLocationNPCs();
-            FilterGCResults();
+            var filtered = (ItemInfo)MemberwiseClone();
+            filtered.NpcInfos = NpcInfos?.ToList();
+            filtered.FilterDuplicates();
+            filtered.FilterNoLocationNPCs();
+            filtered.FilterGCResults();
+            return filtered;
         }
 
-        public unsafe void FilterGCResults()
+        // Artisan calls this through reflection before ShowMultipleVendors, which filters a copy itself
+        public void ApplyFilters()
+        {
+        }
+
+        private unsafe void FilterGCResults()
         {
             if (!Service.Configuration.FilterGCResults)
             {
@@ -74,7 +83,7 @@ namespace ItemVendorLocation.Models
             }
         }
 
-        public void FilterNoLocationNPCs()
+        private void FilterNoLocationNPCs()
         {
             if (Service.Configuration.FilterNPCsWithNoLocation)
             {
@@ -82,7 +91,7 @@ namespace ItemVendorLocation.Models
             }
         }
 
-        public void FilterDuplicates()
+        private void FilterDuplicates()
         {
             if (Service.Configuration.FilterDuplicates)
             {

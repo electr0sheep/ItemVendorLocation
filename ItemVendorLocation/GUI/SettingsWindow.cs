@@ -1,31 +1,57 @@
 ﻿using Dalamud.Interface.Windowing;
 using System;
+using System.Collections.Generic;
 using System.Numerics;
+using Dalamud.Interface;
 using Dalamud.Interface.Components;
 using Lumina.Excel.Sheets;
 using System.Linq;
 using Dalamud.Game.ClientState.Keys;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
-using Dalamud.Interface.Style;
-using Dalamud.Interface.Colors;
 using Dalamud.Bindings.ImGui;
 
 namespace ItemVendorLocation.GUI;
 
-public class SettingsWindow : Window
+public class SettingsWindow : ThemedWindow
 {
-    public SettingsWindow() : base("Item Vendor Location Settings")
+    private const float ControlWidth = 200f;
+    private const int ChatColorsPerRow = 16;
+
+    // UIColor rows by id, and the first row of each distinct colour for the picker.
+    private Dictionary<uint, uint>? _uiColors;
+    private List<(uint RowId, uint Rgba)>? _chatColorChoices;
+
+    public SettingsWindow() : base("Item Vendor Location Settings###ItemVendorLocationSettings")
     {
         RespectCloseHotkey = true;
 
         SizeCondition = ImGuiCond.FirstUseEver;
-        Size = new Vector2(740, 200);
+        Size = new Vector2(620, 720);
+        SizeConstraints = new WindowSizeConstraints()
+        {
+            MinimumSize = new(520, 300),
+            MaximumSize = new(-1, -1),
+        };
     }
 
-    public override void Draw()
+    protected override void DrawContent()
     {
 #if DEBUG
-        ImGui.SetNextItemWidth(200f);
+        DrawDebug();
+#endif
+        DrawResults();
+        DrawHighlighting();
+        DrawChat();
+        DrawAppearance();
+    }
+
+#if DEBUG
+    private static void DrawDebug()
+    {
+        using var card = Widgets.Card("debug");
+        Widgets.Heading(FontAwesomeIcon.Bug, "Debug");
+
+        ImGui.SetNextItemWidth(Theme.Px(ControlWidth));
         var num = Service.Configuration.BuildDebugVendorInfo;
         if (ImGui.InputInt("NPC ID", ref num))
         {
@@ -41,90 +67,47 @@ public class SettingsWindow : Window
         {
             Service.Plugin.ItemLookup.BuildDebugNpcLocation((uint)num);
         }
+    }
 #endif
-        var filterDuplicates = Service.Configuration.FilterDuplicates;
-        if (ImGui.Checkbox("Filter Duplicates", ref filterDuplicates))
-        {
-            Service.Configuration.FilterDuplicates = filterDuplicates;
-            Service.Configuration.Save();
-        }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"If checked, will filter duplicate vendors by location");
 
-        var filterGCResults = Service.Configuration.FilterGCResults;
-        if (ImGui.Checkbox("Filter GC Results", ref filterGCResults))
-        {
-            Service.Configuration.FilterGCResults = filterGCResults;
-            Service.Configuration.Save();
-        }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"If checked, will only show your own GC vendor");
+    private static void DrawResults()
+    {
+        using var card = Widgets.Card("results");
+        Widgets.Heading(FontAwesomeIcon.ListUl, "Results");
 
-        var filterNPCsWithNoLocation = Service.Configuration.FilterNPCsWithNoLocation;
-        if (ImGui.Checkbox("Filter Results With No Location", ref filterNPCsWithNoLocation))
-        {
-            Service.Configuration.FilterNPCsWithNoLocation = filterNPCsWithNoLocation;
-            Service.Configuration.Save();
-        }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"If checked, will only show npcs with a location");
+        var controlWidth = Theme.Px(ControlWidth);
 
-        var showShopName = Service.Configuration.ShowShopName;
-        if (ImGui.Checkbox("Show Shop Info", ref showShopName))
-        {
-            Service.Configuration.ShowShopName = showShopName;
-            Service.Configuration.Save();
-        }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"If checked, will show shop name info e.g. 'Purchase Disciple of Magic Gear - Purchase Gear (Lv. 20-29)'");
+        var resultsViewTypeNames = Enum.GetNames<ResultsViewType>();
+        var resultsViewTypeValues = Enum.GetValues<ResultsViewType>();
+        var selectedResultsViewType = Array.IndexOf(resultsViewTypeValues, Service.Configuration.ResultsViewType);
+        Widgets.SettingLabel("Results View Type", @"How the plugin displays vendor location results.
 
-        var highlightSelectedNpc = Service.Configuration.HighlightSelectedNpc;
-        if (ImGui.Checkbox("Highlight selected npc", ref highlightSelectedNpc))
+Single will pick the first result and print it to your chat window.
+
+Multiple will display the results in a popup window. If you leave it as this the plugin will function as it did before with no changes.", controlWidth);
+        if (ImGui.Combo("##ResultsViewType", ref selectedResultsViewType, resultsViewTypeNames, resultsViewTypeNames.Length))
         {
-            Service.Configuration.HighlightSelectedNpc = highlightSelectedNpc;
-            Service.Framework.Run(() => Service.HighlightObject.ToggleHighlight(highlightSelectedNpc));
-            Service.Configuration.Save();
-        }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"If checked, will highlight npcs that sell last item searched for once they are visible on-screen");
-        ImGui.SameLine();
-        var highlightColorNames = Enum.GetNames<ObjectHighlightColor>();
-        var highlightColorValues = Enum.GetValues<ObjectHighlightColor>();
-        var selectedHighlightColor = Array.IndexOf(highlightColorValues, Service.Configuration.HighlightColor);
-        ImGui.SetNextItemWidth(150f);
-        if (ImGui.Combo("Highlight Color", ref selectedHighlightColor, highlightColorNames, highlightColorNames.Length))
-        {
-            Service.Configuration.HighlightColor = (ObjectHighlightColor)selectedHighlightColor;
+            Service.Configuration.ResultsViewType = resultsViewTypeValues[selectedResultsViewType];
             Service.Configuration.Save();
         }
 
-        var highlightMenuSelections = Service.Configuration.HighlightMenuSelections;
-        if (ImGui.Checkbox("Highlight menu selections", ref highlightMenuSelections))
+        var keyNames = Service.KeyState.GetValidVirtualKeys().Select(i => i.GetFancyName()).ToArray();
+        keyNames = [.. keyNames.Prepend("None")];
+        var keyValues = Service.KeyState.GetValidVirtualKeys().ToArray();
+        keyValues = [.. keyValues.Prepend(VirtualKey.NO_KEY)];
+        var selectedKey = Array.IndexOf(keyValues, Service.Configuration.SearchDisplayModifier);
+        Widgets.SettingLabel("Results View Type Modifier", @"Changes the Results View Type when held.", controlWidth);
+        if (ImGui.Combo("##ResultsViewTypeModifier", ref selectedKey, keyNames, keyNames.Length))
         {
-            Service.Configuration.HighlightMenuSelections = highlightMenuSelections;
-            Service.Configuration.Save();
-        }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"If checked, will highlight menu selections so items are easier to find.
-
-NOTE: If you search for another item that is sold by a vendor whose menu you already have open, this
-will cause both the previous item and the new item to be highlighted. I could fix this, but the only way I
-know how is to redraw every non-highlighted item with the original color. The highlighting occurs every
-frame, and I'm not willing to add another loop per frame for this use case which I think is stupid.");
-        ImGui.SameLine();
-        // this part seems dumb to me, but it works
-        var selectedShopHighlightColor = Service.Configuration.ShopHighlightColor;
-        ImGui.SetNextItemWidth(150f);
-        selectedShopHighlightColor = ImGuiComponents.ColorPickerWithPalette(1, "Highlight Color", selectedShopHighlightColor, ImGuiColorEditFlags.NoAlpha);
-        if (selectedShopHighlightColor != Service.Configuration.ShopHighlightColor)
-        {
-            Service.Configuration.ShopHighlightColor = selectedShopHighlightColor;
+            Service.Configuration.SearchDisplayModifier = keyValues[selectedKey];
             Service.Configuration.Save();
         }
 
-        ImGui.SetNextItemWidth(200f);
         int maxSearchResults = Service.Configuration.MaxSearchResults;
-        if (ImGui.InputInt("Max Search Results", ref maxSearchResults))
+        Widgets.SettingLabel("Max Search Results", @"The max number of search results when using the text command to prevent chat spam.
+
+Max allowable is 50.", controlWidth);
+        if (ImGui.InputInt("##MaxSearchResults", ref maxSearchResults))
         {
             if (maxSearchResults is <= 50 and >= 1)
             {
@@ -132,71 +115,172 @@ frame, and I'm not willing to add another loop per frame for this use case which
                 Service.Configuration.Save();
             }
         }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"The max number of search results when using the text command to prevent chat spam.
 
-Max allowable is 50.");
-
-        var resultsViewTypeNames = Enum.GetNames<ResultsViewType>();
-        var resultsViewTypeValues = Enum.GetValues<ResultsViewType>();
-        var selectedResultsViewType = Array.IndexOf(resultsViewTypeValues, Service.Configuration.ResultsViewType);
-        ImGui.SetNextItemWidth(200f);
-        if (ImGui.Combo("Results View Type", ref selectedResultsViewType, resultsViewTypeNames, resultsViewTypeNames.Length))
+        var filterDuplicates = Service.Configuration.FilterDuplicates;
+        if (ToggleSetting("Filter Duplicates", ref filterDuplicates, @"If enabled, will filter duplicate vendors by location"))
         {
-            Service.Configuration.ResultsViewType = resultsViewTypeValues[selectedResultsViewType];
+            Service.Configuration.FilterDuplicates = filterDuplicates;
             Service.Configuration.Save();
         }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"How the plugin displays vendor location results.
 
-Single will pick the first result and print it to your chat window.
-
-Multiple will display the results in a popup window. If you leave it as this the plugin will function as it did before with no changes.");
-
-        var uiColors = Service.DataManager.GetExcelSheet<UIColor>().DistinctBy(i => i.ClassicFF).ToList();
-        int npcNameChatColor = Service.Configuration.NPCNameChatColor;
-        ImGui.SetNextItemWidth(200f);
-        // my lame way to allow selection of colors as defined in the UIColor sheet
-        if (ImGui.BeginCombo("NPC Name Text Color", ""))
+        var filterGCResults = Service.Configuration.FilterGCResults;
+        if (ToggleSetting("Filter GC Results", ref filterGCResults, @"If enabled, will only show your own GC vendor"))
         {
-            foreach (var color in uiColors)
+            Service.Configuration.FilterGCResults = filterGCResults;
+            Service.Configuration.Save();
+        }
+
+        var filterNPCsWithNoLocation = Service.Configuration.FilterNPCsWithNoLocation;
+        if (ToggleSetting("Filter Results With No Location", ref filterNPCsWithNoLocation, @"If enabled, will only show npcs with a location"))
+        {
+            Service.Configuration.FilterNPCsWithNoLocation = filterNPCsWithNoLocation;
+            Service.Configuration.Save();
+        }
+
+        var showShopName = Service.Configuration.ShowShopName;
+        if (ToggleSetting("Show Shop Info", ref showShopName, @"If enabled, will show shop name info e.g. 'Purchase Disciple of Magic Gear - Purchase Gear (Lv. 20-29)'"))
+        {
+            Service.Configuration.ShowShopName = showShopName;
+            Service.Configuration.Save();
+        }
+    }
+
+    private static void DrawHighlighting()
+    {
+        using var card = Widgets.Card("highlighting");
+        Widgets.Heading(FontAwesomeIcon.Highlighter, "Highlighting");
+
+        var highlightSelectedNpc = Service.Configuration.HighlightSelectedNpc;
+        if (ToggleSetting("Highlight selected npc", ref highlightSelectedNpc, @"If enabled, will highlight npcs that sell last item searched for once they are visible on-screen"))
+        {
+            Service.Configuration.HighlightSelectedNpc = highlightSelectedNpc;
+            Service.Framework.Run(() => Service.HighlightObject.ToggleHighlight(highlightSelectedNpc));
+            Service.Configuration.Save();
+        }
+
+        var highlightColorNames = Enum.GetNames<ObjectHighlightColor>();
+        var highlightColorValues = Enum.GetValues<ObjectHighlightColor>();
+        var selectedHighlightColor = Array.IndexOf(highlightColorValues, Service.Configuration.HighlightColor);
+        Widgets.RightControl("Highlight Color", Theme.Px(150f));
+        if (ImGui.Combo("##HighlightColor", ref selectedHighlightColor, highlightColorNames, highlightColorNames.Length))
+        {
+            Service.Configuration.HighlightColor = (ObjectHighlightColor)selectedHighlightColor;
+            Service.Configuration.Save();
+        }
+
+        var highlightMenuSelections = Service.Configuration.HighlightMenuSelections;
+        if (ToggleSetting("Highlight menu selections", ref highlightMenuSelections, @"If enabled, will highlight menu selections so items are easier to find.
+
+NOTE: If you search for another item that is sold by a vendor whose menu you already have open, this
+will cause both the previous item and the new item to be highlighted. I could fix this, but the only way I
+know how is to redraw every non-highlighted item with the original color. The highlighting occurs every
+frame, and I'm not willing to add another loop per frame for this use case which I think is stupid."))
+        {
+            Service.Configuration.HighlightMenuSelections = highlightMenuSelections;
+            Service.Configuration.Save();
+        }
+
+        // this part seems dumb to me, but it works
+        var selectedShopHighlightColor = Service.Configuration.ShopHighlightColor;
+        Widgets.RightControl("Highlight Color", ImGui.GetFrameHeight());
+        selectedShopHighlightColor = ImGuiComponents.ColorPickerWithPalette(1, "Highlight Color", selectedShopHighlightColor, ImGuiColorEditFlags.NoAlpha);
+        if (selectedShopHighlightColor != Service.Configuration.ShopHighlightColor)
+        {
+            Service.Configuration.ShopHighlightColor = selectedShopHighlightColor;
+            Service.Configuration.Save();
+        }
+    }
+
+    private void DrawChat()
+    {
+        using var card = Widgets.Card("chat");
+        Widgets.Heading(FontAwesomeIcon.Comment, "Chat");
+
+        Widgets.SettingLabel("NPC Name Text Color", @"The chat text color of the NPC name when searching via /pvendor.", Theme.Px(60f));
+        DrawChatColorPicker(Theme.Px(60f));
+    }
+
+    // Lists the colors defined in the UIColor sheet as swatches.
+    private void DrawChatColorPicker(float width)
+    {
+        if (_uiColors == null || _chatColorChoices == null)
+        {
+            var rows = Service.DataManager.GetExcelSheet<UIColor>().ToList();
+            _uiColors = rows.ToDictionary(i => i.RowId, i => i.ClassicFF);
+            _chatColorChoices = rows.DistinctBy(i => i.ClassicFF).Select(i => (RowId: i.RowId, Rgba: i.ClassicFF)).ToList();
+        }
+
+        const ImGuiColorEditFlags flags = ImGuiColorEditFlags.NoAlpha | ImGuiColorEditFlags.NoTooltip | ImGuiColorEditFlags.NoDragDrop;
+        const string popup = "NpcNameChatColors";
+
+        var current = _uiColors.GetValueOrDefault(Service.Configuration.NPCNameChatColor);
+        if (ImGui.ColorButton("##NpcNameChatColor", ToColor(current), flags, new Vector2(width, ImGui.GetFrameHeight())))
+        {
+            ImGui.OpenPopup(popup);
+        }
+
+        if (!ImGui.BeginPopup(popup))
+        {
+            return;
+        }
+
+        var swatch = new Vector2(Theme.Px(20f));
+        for (var i = 0; i < _chatColorChoices.Count; i++)
+        {
+            var (rowId, rgba) = _chatColorChoices[i];
+            if (i % ChatColorsPerRow != 0)
             {
-                var isChecked = Service.Configuration.NPCNameChatColor == color.RowId;
-                var reversedColors = ImGui.ColorConvertU32ToFloat4(color.ClassicFF);
-                // Seems like the above function reverses the order of the bytes
-                // There's got to be a better way to do this, but brain no working :P
-                Vector4 correctColors = new()
-                {
-                    X = reversedColors.W,
-                    Y = reversedColors.Z,
-                    Z = reversedColors.Y,
-                    W = reversedColors.X,
-                };
-                if (ImGui.Checkbox($"###{color.RowId}", ref isChecked))
-                {
-                    Service.Configuration.NPCNameChatColor = (ushort)uiColors.Find(i => i.ClassicFF == ImGui.ColorConvertFloat4ToU32(reversedColors)).RowId;
-                    Service.Configuration.Save();
-                }
-                ImGui.SameLine();
-                _ = ImGui.ColorEdit4($"", ref correctColors, ImGuiColorEditFlags.None | ImGuiColorEditFlags.NoInputs);
+                ImGui.SameLine(0f, Theme.Px(Theme.Space.Xs));
             }
-            ImGui.EndCombo();
-        }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"The chat text color of the NPC name when searching via /pvendor.");
 
-        var keyNames = Service.KeyState.GetValidVirtualKeys().Select(i => i.GetFancyName()).ToArray();
-        keyNames = [.. keyNames.Prepend("None")];
-        var keyValues = Service.KeyState.GetValidVirtualKeys().ToArray();
-        keyValues = [.. keyValues.Prepend(VirtualKey.NO_KEY)];
-        var selectedKey = Array.IndexOf(keyValues, Service.Configuration.SearchDisplayModifier);
-        ImGui.SetNextItemWidth(200f);
-        if (ImGui.Combo("Results View Type Modifier", ref selectedKey, keyNames, keyNames.Length))
+            if (ImGui.ColorButton($"##UIColor{rowId}", ToColor(rgba), flags, swatch))
+            {
+                Service.Configuration.NPCNameChatColor = (ushort)rowId;
+                Service.Configuration.Save();
+                ImGui.CloseCurrentPopup();
+            }
+
+            if (rgba == current)
+            {
+                ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), Theme.U32(Theme.Text), Theme.Px(4f), ImDrawFlags.None, Theme.Px(2f));
+            }
+        }
+
+        ImGui.EndPopup();
+    }
+
+    // UIColor stores RGBA with red in the high byte.
+    private static Vector4 ToColor(uint rgba)
+    {
+        return new Vector4((rgba >> 24) & 0xFF, (rgba >> 16) & 0xFF, (rgba >> 8) & 0xFF, rgba & 0xFF) / 255f;
+    }
+
+    private static void DrawAppearance()
+    {
+        using var card = Widgets.Card("appearance");
+        Widgets.Heading(FontAwesomeIcon.Palette, "Appearance");
+
+        ImGui.AlignTextToFramePadding();
+        ImGui.Text("Accent Color");
+        foreach (var accent in Enum.GetValues<AccentColor>())
         {
-            Service.Configuration.SearchDisplayModifier = keyValues[selectedKey];
+            ImGui.SameLine(0f, Theme.Px(Theme.Space.Xs));
+            if (!Widgets.Swatch($"accent{accent}", Theme.ColorOf(accent), accent == Theme.Current, accent.ToString()))
+            {
+                continue;
+            }
+
+            Theme.SetAccent(accent);
+            Service.Configuration.Accent = accent;
             Service.Configuration.Save();
         }
-        ImGui.SameLine();
-        ImGuiComponents.HelpMarker(@"Changes the Results View Type when held.");
+    }
+
+    private static bool ToggleSetting(string label, ref bool value, string help)
+    {
+        var changed = Widgets.Toggle(label, ref value);
+        ImGui.SameLine(0f, Theme.Px(Theme.Space.Sm));
+        Widgets.HelpMarker(help);
+        return changed;
     }
 }

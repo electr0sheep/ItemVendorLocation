@@ -534,6 +534,19 @@ public partial class ItemLookup
                 _npcLocations.Add(id.RowId, new(0, 0, housingTerrotry));
             }
         }
+
+        // housing interiors, for the apartment lobby npcs
+        foreach (var territory in _territoryType.Where(type => type.TerritoryIntendedUse.RowId == 14))
+        {
+            var file = GetLgbFileFromBg(territory.Bg.ExtractText());
+            if (file == null)
+            {
+                Service.PluginLog.Debug($"[Housing] LgbFile is null. territory: ({territory.PlaceName.Value.Name}){territory.RowId}, Bg: {territory.Bg}");
+                continue;
+            }
+
+            ParseLgbFile(file, territory);
+        }
     }
 
     private LgbFile? GetLgbFileFromBg(string bg)

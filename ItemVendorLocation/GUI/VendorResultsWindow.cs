@@ -390,7 +390,19 @@ public class VendorResultsWindow : ThemedWindow
 
         if (location != null && Service.Teleporter.FindNearestAetheryte(location) is { } aetheryte)
         {
-            if (ImGuiComponents.IconButton($"teleport{npcInfo.Id}", TeleportIcon))
+            var themed = Theme.Enabled;
+            if (themed)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
+            }
+
+            var clicked = ImGuiComponents.IconButton($"teleport{npcInfo.Id}", TeleportIcon);
+            if (themed)
+            {
+                ImGui.PopStyleColor();
+            }
+
+            if (clicked)
             {
                 Service.HighlightObject.SetNpcInfo([npcInfo]);
                 Service.Teleporter.TeleportNear(location);
@@ -398,11 +410,7 @@ public class VendorResultsWindow : ThemedWindow
 
             if (ImGui.IsItemHovered())
             {
-                // the stock buttons leave the cursor alone, so only match the custom ones
-                if (Theme.Enabled)
-                {
-                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                }
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
 
                 ImGui.SetTooltip($"Teleport to {aetheryte.PlaceName.Value.Name.ExtractText()}");
             }

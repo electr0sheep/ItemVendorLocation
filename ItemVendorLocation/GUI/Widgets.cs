@@ -173,7 +173,13 @@ internal static class Widgets
     {
         if (!Theme.Enabled)
         {
-            return ImGui.Button($"{label}##{id}");
+            var pressed = ImGui.Button($"{label}##{id}");
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            return pressed;
         }
 
         var glyph = icon.ToIconString();

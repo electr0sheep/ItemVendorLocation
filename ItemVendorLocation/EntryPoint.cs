@@ -297,13 +297,8 @@ public class EntryPoint : IDalamudPlugin
                 var npcInfos = itemInfo.NpcInfos;
                 var playerGC = UIState.Instance()->PlayerState.GrandCompany;
                 var otherGcVendorIds = Dictionaries.GcVendorIdMap.Values.Where(i => i != Dictionaries.GcVendorIdMap[playerGC]);
-                // Only remove items if doing so doesn't remove all the results
-                if (npcInfos.Any(i => !otherGcVendorIds.Contains(i.Id)))
-                {
-                    _ = npcInfos.RemoveAll(i => otherGcVendorIds.Contains(i.Id));
-                }
-
-                var info = npcInfos.First();
+                // Prefer the player's own GC vendor
+                var info = npcInfos.FirstOrDefault(i => !otherGcVendorIds.Contains(i.Id)) ?? npcInfos.First();
                 costStr = $"{info.Costs[0].Item2} x{info.Costs[0].Item1}";
                 break;
             case ItemType.SpecialShop:
@@ -327,26 +322,13 @@ public class EntryPoint : IDalamudPlugin
 
     private static void ContextMenuCallback(ItemInfo itemInfo)
     {
-        // filteredResults allows us to apply filters without modifying core data,
-        // itemInfo is initialized once upon plugin load, so a filter would not
-        // be able to be unchecked otherwise
-        ItemInfo filteredResults = new()
-        {
-            AchievementDescription = itemInfo.AchievementDescription,
-            Id = itemInfo.Id,
-            Name = itemInfo.Name,
-            Type = itemInfo.Type,
-            NpcInfos = itemInfo.NpcInfos,
-            SpecialShopCategory = itemInfo.SpecialShopCategory,
-        };
-
-        filteredResults.ApplyFilters();
-
-        ResultDisplayHandler(filteredResults);
+        ResultDisplayHandler(itemInfo);
     }
 
+    // Artisan calls this through reflection, keep the name and signature
     private static void ShowMultipleVendors(ItemInfo item)
     {
+        item = item.Filtered();
         Service.VendorResultsUi.SetItemToDisplay(item);
         Service.VendorResultsUi.IsOpen = true;
         Service.VendorResultsUi.Collapsed = false;
@@ -412,8 +394,14 @@ public class EntryPoint : IDalamudPlugin
         }
         else
         {
-            ShowSingleVendor(item);
+            ShowSingleVendor(item.Filtered());
         }
+    }
+
+    internal static void OpenVendorResults(ItemInfo item)
+    {
+        _currentItemId = item.Id;
+        ShowMultipleVendors(item);
     }
 
     #region IDisposable Support

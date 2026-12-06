@@ -225,13 +225,8 @@ internal class Utilities
                 var npcInfos = itemInfo.NpcInfos;
                 var playerGC = UIState.Instance()->PlayerState.GrandCompany;
                 var otherGcVendorIds = Dictionaries.GcVendorIdMap.Values.Where(i => i != Dictionaries.GcVendorIdMap[playerGC]);
-                // Only remove items if doing so doesn't remove all the results
-                if (npcInfos.Any(i => !otherGcVendorIds.Contains(i.Id)))
-                {
-                    _ = npcInfos.RemoveAll(i => otherGcVendorIds.Contains(i.Id));
-                }
-
-                var info = npcInfos.First();
+                // Prefer the player's own GC vendor
+                var info = npcInfos.FirstOrDefault(i => !otherGcVendorIds.Contains(i.Id)) ?? npcInfos.First();
 
                 costStr = $"{info.Costs[0].Item2} x{info.Costs[0].Item1}";
 

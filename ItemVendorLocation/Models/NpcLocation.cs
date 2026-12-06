@@ -22,6 +22,8 @@ namespace ItemVendorLocation.Models
         public float X { get; }
         public float Y { get; }
         public uint TerritoryType => TerritoryExcel.RowId;
+        // Housing vendors have no fixed place and are all filed under this territory
+        public bool IsPlayerHousing => TerritoryType == 282;
         public uint MapId { get; }
 
         // TODO: This needs to be removed. This is an exact duplicate of Dalamud/Game/Text/SeStringHandling/Payloads/MapLinkPayload#ConvertRawPositionToMapCoordinate.cs

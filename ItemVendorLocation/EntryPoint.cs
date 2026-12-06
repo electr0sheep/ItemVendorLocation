@@ -304,13 +304,13 @@ public class EntryPoint : IDalamudPlugin
                 var otherGcVendorIds = Dictionaries.GcVendorIdMap.Values.Where(i => i != Dictionaries.GcVendorIdMap[playerGC]);
                 // Prefer the player's own GC vendor
                 var info = npcInfos.FirstOrDefault(i => !otherGcVendorIds.Contains(i.Id)) ?? npcInfos.First();
-                costStr = $"{info.Costs[0].Item2} x{info.Costs[0].Item1}";
+                costStr = $"{info.Costs[0].Name} x{info.Costs[0].Amount}";
                 break;
             case ItemType.SpecialShop:
                 costStr = "Special Vendor";
                 break;
             case ItemType.FcShop:
-                costStr = $"FC Credits x{itemInfo.NpcInfos.First().Costs[0].Item1}";
+                costStr = $"FC Credits x{itemInfo.NpcInfos.First().Costs[0].Amount}";
                 break;
             case ItemType.CollectableExchange:
                 costStr = "Collectables Exchange Reward";

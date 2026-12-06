@@ -23,7 +23,7 @@ public partial class ItemLookup
             for (var i = 0; i < entry.ReceiveItems.Count; i++)
             {
                 var item = entry.ReceiveItems[i].Item.Value;
-                var costs = (from e in entry.ItemCosts where e.ItemCost.IsValid && e.ItemCost.Value.Name != string.Empty select new Tuple<uint, string>(e.CurrencyCost, Utilities.ConvertCurrency(e.ItemCost.Value.RowId, specialShop).Name.ExtractText())).ToList();
+                var costs = (from e in entry.ItemCosts where e.ItemCost.IsValid && e.ItemCost.Value.Name != string.Empty select new Cost(e.CurrencyCost, Utilities.ConvertCurrency(e.ItemCost.Value.RowId, specialShop))).ToList();
 
                 var achievementDescription = "";
                 if (type == ItemType.Achievement)
@@ -272,7 +272,7 @@ public partial class ItemLookup
         }
     }
 
-    private void AddQuestReward(QuestClassJobReward questReward, ENpcBase npcBase, ENpcResident resident, List<Tuple<uint, string>> cost = null)
+    private void AddQuestReward(QuestClassJobReward questReward, ENpcBase npcBase, ENpcResident resident, List<Cost> cost = null)
     {
         if (questReward.ClassJobCategory.RowId == 0)
         {
@@ -292,7 +292,7 @@ public partial class ItemLookup
                     break;
                 }
 
-                cost.Add(new(questReward.RequiredAmount[i], requireItem.Value.Name.ExtractText()));
+                cost.Add(new(questReward.RequiredAmount[i], requireItem.Value));
             }
         }
 
@@ -311,7 +311,7 @@ public partial class ItemLookup
         }
     }
 
-    private void AddQuestRewardCost(QuestClassJobReward questReward, ENpcBase npcBase, List<Tuple<uint, string>> cost)
+    private void AddQuestRewardCost(QuestClassJobReward questReward, ENpcBase npcBase, List<Cost> cost)
     {
         if (cost == null || questReward.ClassJobCategory.RowId == 0)
         {
@@ -345,7 +345,7 @@ public partial class ItemLookup
         }
     }
 
-    private void AddItemCost(uint itemId, uint npcId, List<Tuple<uint, string>> cost)
+    private void AddItemCost(uint itemId, uint npcId, List<Cost> cost)
     {
         if (itemId == 0)
         {
@@ -368,7 +368,7 @@ public partial class ItemLookup
         result.Costs.AddRange(cost);
     }
 
-    private void AddItem_Internal(uint itemId, string itemName, uint npcId, string npcName, string? shopName, List<Tuple<uint, string>> cost, NpcLocation npcLocation,
+    private void AddItem_Internal(uint itemId, string itemName, uint npcId, string npcName, string? shopName, List<Cost> cost, NpcLocation npcLocation,
                                   ItemType type,
                                   string achievementDesc = "", uint categoryId = 0, List<Requirement>? requirements = null)
     {

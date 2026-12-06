@@ -475,7 +475,7 @@ internal class HighlightMenus : IDisposable
 
             var shopType = shop.ShopName.Split("\n")[1].Split("Oddly Specific Materials Exchange (")[1].Split(")")[0];
             var index = Enum.GetValues<CollectablesShopIconIndex>()[Enum.GetNames<CollectablesShopIconIndex>().ToList().FindIndex(e => e == shopType)];
-            var itemCost = shop.Costs[0].Item2.Split(" min ")[0];
+            var itemCost = shop.Costs[0].Name.Split(" min ")[0];
 
             var radioButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId((uint)index);
             radioButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);

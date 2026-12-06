@@ -82,6 +82,7 @@ public class EntryPoint : IDalamudPlugin
         Service.ContextMenu.OnMenuOpened += ContextMenu_OnMenuOpened;
         Service.Interface.UiBuilder.Draw += _windowSystem.Draw;
         Service.Interface.UiBuilder.OpenConfigUi += OnOpenConfigUi;
+        Service.Interface.UiBuilder.OpenMainUi += OnOpenMainUi;
         Service.GameInventory.InventoryChangedRaw += OnInventoryChanged;
 
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreRequestedUpdate, "ItemDetail", OnItemDetailPreRequestedUpdate);
@@ -89,7 +90,7 @@ public class EntryPoint : IDalamudPlugin
 
         _ = Service.CommandManager.AddHandler(_commandName, new(OnCommand)
         {
-            HelpMessage = "Displays the Item Vendor Location config window",
+            HelpMessage = "Opens the item search window.\n/pvendor settings → Opens the settings window.\n/pvendor <item name> → Finds vendors for matching items.",
 
         });
     }
@@ -170,12 +171,11 @@ public class EntryPoint : IDalamudPlugin
     {
         if (args.IsNullOrEmpty())
         {
-            //Service.ItemSearchUi.IsOpen = true;
-            Service.SettingsUi.IsOpen = true;
+            Service.ItemSearchUi.IsOpen = true;
             return;
         }
 
-        if (args == "config")
+        if (args is "settings" or "config")
         {
             Service.SettingsUi.IsOpen = true;
             return;
@@ -239,6 +239,11 @@ public class EntryPoint : IDalamudPlugin
     private void OnOpenConfigUi()
     {
         Service.SettingsUi.IsOpen = true;
+    }
+
+    private void OnOpenMainUi()
+    {
+        Service.ItemSearchUi.IsOpen = true;
     }
 
     private void OnOpenChatTwoItemContextMenu(uint itemId)
@@ -428,6 +433,7 @@ public class EntryPoint : IDalamudPlugin
 
         Service.Interface.UiBuilder.Draw -= _windowSystem.Draw;
         Service.Interface.UiBuilder.OpenConfigUi -= OnOpenConfigUi;
+        Service.Interface.UiBuilder.OpenMainUi -= OnOpenMainUi;
         Service.GameInventory.InventoryChangedRaw -= OnInventoryChanged;
         _windowSystem.RemoveAllWindows();
     }

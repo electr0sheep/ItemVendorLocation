@@ -372,7 +372,8 @@ public partial class ItemLookup
                                   ItemType type,
                                   string achievementDesc = "", uint categoryId = 0, List<Requirement>? requirements = null)
     {
-        if (itemId == 0)
+        // the Heavensturn shops list a few item rows that have no data
+        if (itemId == 0 || string.IsNullOrEmpty(itemName))
         {
             return;
         }

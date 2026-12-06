@@ -1,8 +1,9 @@
 # ItemVendorLocation
 Adds a context menu to find vendor locations for items that can be purchased from a vendor.
 Also adds a chat command that can be used to search for items
-`pvendor` opens the configuration window
-`pvendor ceruleum tank` searches for an item with "ceruleum tank" in the name. This is not case-sensitive and results are limited
+`/pvendor` opens the item search window
+`/pvendor settings` opens the settings window
+`/pvendor ceruleum tank` searches for an item with "ceruleum tank" in the name. This is not case-sensitive and results are limited
 to a maximum of 50.
 
 The plugin provides the following indicators to know if an item is sold by a vendor:

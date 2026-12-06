@@ -1,5 +1,6 @@
 ﻿using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
+using ItemVendorLocation.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +12,12 @@ namespace ItemVendorLocation.GUI;
 public class ItemSearchWindow : ThemedWindow
 {
     private string searchName = "";
-    private int selectedItem;
+    private int selectedItem = -1;
+    private ItemInfo[]? allItems;
+    // What the list shows, and the search text it was built for
+    private string? listedSearch;
+    private ItemInfo[] listedItems = [];
+    private string[] listedNames = [];
 
     public ItemSearchWindow() : base("Item Vendor Search")
     {
@@ -23,17 +29,22 @@ public class ItemSearchWindow : ThemedWindow
 
     protected override void DrawContent()
     {
-        var filteredItems = Service.Plugin.ItemLookup.GetItems().Where(i => i.Value.Name.Contains(searchName, StringComparison.CurrentCultureIgnoreCase));
         ImGui.SetNextItemWidth(-1);
         _ = ImGui.InputTextWithHint("##ItemNameSearchFilter", "Search", ref searchName, 60);
-        ImGui.SetNextItemWidth(-1);
-        if (ImGui.ListBox("##ItemSearchList", ref selectedItem, filteredItems.Select(i => i.Value.Name).ToArray(), filteredItems.ToArray().Length))
+        if (listedSearch != searchName)
         {
-            var item = filteredItems.ElementAt(selectedItem).Value;
-            Service.VendorResultsUi.SetItemToDisplay(item);
-            Service.VendorResultsUi.IsOpen = true;
-            Service.VendorResultsUi.Collapsed = false;
-            Service.VendorResultsUi.CollapsedCondition = ImGuiCond.Once;
+            allItems ??= Service.Plugin.ItemLookup.GetItems().Values.OrderBy(i => i.Name).ToArray();
+            listedSearch = searchName;
+            listedItems = allItems.Where(i => i.Name != null && i.Name.Contains(searchName, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            listedNames = listedItems.Select(i => i.Name!).ToArray();
+            selectedItem = -1;
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        var rows = (int)(((ImGui.GetContentRegionAvail().Y - (ImGui.GetStyle().FramePadding.Y * 2)) / ImGui.GetTextLineHeightWithSpacing()) - 0.25f);
+        if (ImGui.ListBox("##ItemSearchList", ref selectedItem, listedNames, Math.Max(rows, 1)))
+        {
+            EntryPoint.OpenVendorResults(listedItems[selectedItem]);
         }
     }
 }

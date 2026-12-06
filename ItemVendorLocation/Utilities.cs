@@ -144,7 +144,13 @@ internal class Utilities
                 var agent = (AgentChatLog*)Service.GameGui.FindAgentInterface(addonName).Address;
                 // 6.58 sig: 89 83 ? ? ? ? E8 ? ? ? ? 66 89 83 ? ? ? ? 66 85 C0
                 // DT benchmark sig: 41 89 86 ? ? ? ? E8 ? ? ? ? 66 41 89 86 ? ? ? ? 66 85 C0 (offset changes in dt benchmark)
-                itemId = agent->ContextItemId;
+                itemId = CorrectItemId(agent->ContextItemId);
+                // the agent keeps the last linked item, so only trust it while that item is still hovered
+                if (itemId != CorrectItemId((uint)Service.GameGui.HoveredItem))
+                {
+                    itemId = 0;
+                }
+
                 break;
             }
             case "ContentsInfoDetail":

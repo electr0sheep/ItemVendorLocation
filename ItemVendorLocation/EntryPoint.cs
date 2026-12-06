@@ -343,7 +343,7 @@ public class EntryPoint : IDalamudPlugin
         SeStringBuilder sb = new();
         try
         {
-            vendor = item.NpcInfos.First(i => i.Location != null);
+            vendor = item.NpcInfos.Where(i => i.Location != null).OrderBy(i => i.RequirementStatus).First();
         }
         catch (InvalidOperationException)
         {
@@ -364,6 +364,14 @@ public class EntryPoint : IDalamudPlugin
         Service.HighlightObject.SetNpcInfo([.. item.NpcInfos]);
         Service.HighlightMenus.SetNpcInfo([.. item.NpcInfos]);
         Service.HighlightMenus.SetItemInfo(item);
+
+        if (vendor.Requirements != null)
+        {
+            foreach (var requirement in vendor.Requirements.Where(r => r.Status != RequirementStatus.Met))
+            {
+                Utilities.OutputChatLine($"Requires: {requirement.Description}");
+            }
+        }
     }
 
     private static void ResultDisplayHandler(ItemInfo item)

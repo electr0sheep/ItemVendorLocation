@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CheapLoc;
 using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Utility;
@@ -19,7 +20,6 @@ using Dalamud.Game.Text;
 using ItemInfo = ItemVendorLocation.Models.ItemInfo;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using FFXIVClientStructs.FFXIV.Client.UI;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Inventory;
 using Dalamud.Game.Inventory.InventoryEventArgTypes;
@@ -40,6 +40,10 @@ public class EntryPoint : IDalamudPlugin
 
     // Index of the "Shop Selling Price" line in the ItemDetail (item tooltip) string array
     private const int ShopSellingPriceStringIndex = 63;
+
+    // The glamour dresser item panel is refreshed with 15 values, its notes text is at index 7
+    private const int DresserDetailValueCount = 15;
+    private const int DresserDetailNotesIndex = 7;
 
     // TODO: I'm keeping track of this in too many locations. It needs to be cleaned up.
     private static uint _currentItemId = 0;
@@ -81,7 +85,7 @@ public class EntryPoint : IDalamudPlugin
         Service.GameInventory.InventoryChangedRaw += OnInventoryChanged;
 
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreRequestedUpdate, "ItemDetail", OnItemDetailPreRequestedUpdate);
-        Service.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, "MiragePrismPrismItemDetail", OnMiragePrismPrismItemDetailPreDraw);
+        Service.AddonLifecycle.RegisterListener(AddonEvent.PreRefresh, "MiragePrismPrismItemDetail", OnMiragePrismPrismItemDetailPreRefresh);
 
         _ = Service.CommandManager.AddHandler(_commandName, new(OnCommand)
         {
@@ -102,27 +106,30 @@ public class EntryPoint : IDalamudPlugin
         }
     }
 
-    private static unsafe void OnMiragePrismPrismItemDetailPreDraw(AddonEvent type, AddonArgs args)
+    // Runs before the glamour dresser item panel reads its values, so the game lays out the added line itself
+    private static unsafe void OnMiragePrismPrismItemDetailPreRefresh(AddonEvent type, AddonArgs args)
     {
-        var addon = (AtkUnitBase*)args.Addon.Address;
-        var componentNode = addon->GetComponentByNodeId(16);
-        if (componentNode == null)
+        if (args is not AddonRefreshArgs refreshArgs || refreshArgs.AtkValueCount != DresserDetailValueCount)
         {
             return;
         }
 
-        var textNode = componentNode->GetTextNodeById(2)->GetAsAtkTextNode();
-        var text = textNode->NodeText;
-        if (text.ToString().Contains("Shop Selling Price"))
+        var notes = (AtkValue*)refreshArgs.AtkValues + DresserDetailNotesIndex;
+        if (notes->Type != AtkValueType.ManagedString)
         {
             return;
         }
 
-        var uiModule = (UIModule*)Service.GameGui.GetUIModule().Address;
-        var agents = uiModule->GetAgentModule();
-        var agent = (AgentMiragePrismPrismItemDetail*)agents->GetAgentByInternalId(AgentId.MiragePrismPrismItemDetail);
-        var itemId = Utilities.CorrectItemId(agent->ItemId);
-        textNode->SetText($"{text}    {Utilities.GetToolTipString(itemId)}");
+        var text = SeString.Parse(notes->String.AsSpan());
+        if (!string.IsNullOrWhiteSpace(text.TextValue))
+        {
+            _ = text.Append(NewLinePayload.Payload);
+            _ = text.Append(NewLinePayload.Payload);
+        }
+
+        var itemId = Utilities.CorrectItemId(AgentMiragePrismPrismItemDetail.Instance()->ItemId);
+        _ = text.Append(Utilities.GetToolTipString(itemId));
+        notes->SetManagedString(text.EncodeWithNullTerminator());
     }
 
     private void ContextMenu_OnMenuOpened(IMenuOpenedArgs args)
@@ -411,7 +418,7 @@ public class EntryPoint : IDalamudPlugin
         }
 
         Service.AddonLifecycle.UnregisterListener(AddonEvent.PreRequestedUpdate, "ItemDetail", OnItemDetailPreRequestedUpdate);
-        Service.AddonLifecycle.UnregisterListener(AddonEvent.PreDraw, "MiragePrismPrismItemDetail", OnMiragePrismPrismItemDetailPreDraw);
+        Service.AddonLifecycle.UnregisterListener(AddonEvent.PreRefresh, "MiragePrismPrismItemDetail", OnMiragePrismPrismItemDetailPreRefresh);
 
         Service.ChatTwoIpc.OnOpenChatTwoItemContextMenu -= OnOpenChatTwoItemContextMenu;
         Service.ChatTwoIpc.Disable();

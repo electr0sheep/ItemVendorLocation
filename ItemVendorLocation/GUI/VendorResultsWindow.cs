@@ -8,6 +8,7 @@ using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Colors;
 
 namespace ItemVendorLocation.GUI;
 
@@ -36,7 +37,7 @@ public class VendorResultsWindow : ThemedWindow
         });
     }
 
-    private void DrawTableRow(NpcInfo npcInfo, string shopName, NpcLocation location, string costStr)
+    private void DrawTableRow(NpcInfo npcInfo, string shopName, NpcLocation location, string costStr, bool showRequirements)
     {
         ImGui.TableNextRow();
         _ = ImGui.TableNextColumn();
@@ -115,6 +116,44 @@ public class VendorResultsWindow : ThemedWindow
             ImGui.AlignTextToFramePadding();
             ImGui.Text(_itemToDisplay.AchievementDescription);
         }
+
+        if (showRequirements)
+        {
+            _ = ImGui.TableNextColumn();
+            if (npcInfo.Requirements != null)
+            {
+                foreach (var requirement in npcInfo.Requirements)
+                {
+                    DrawRequirement(requirement);
+                }
+            }
+        }
+    }
+
+    private static void DrawRequirement(Requirement requirement)
+    {
+        ImGui.AlignTextToFramePadding();
+        var status = requirement.Status;
+        if (status == RequirementStatus.Unknown)
+        {
+            ImGui.Text(requirement.Description);
+        }
+        else
+        {
+            ImGui.TextColored(status == RequirementStatus.Met ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed, requirement.Description);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(status switch
+            {
+                RequirementStatus.Met => "You meet this requirement",
+                RequirementStatus.NotMet => "You don't meet this requirement yet",
+                _ => Service.UnlockState.IsAchievementListLoaded
+                    ? "Can't tell whether you meet this. Check your rank under Travel > Shared FATE."
+                    : "Can't tell whether you meet this yet. Open your Achievements window to load your progress.",
+            });
+        }
     }
 
     public override void PreOpenCheck()
@@ -176,6 +215,12 @@ public class VendorResultsWindow : ThemedWindow
             columnCount++;
         }
 
+        var showRequirements = _itemToDisplay.NpcInfos.Any(npc => npc.Requirements != null);
+        if (showRequirements)
+        {
+            columnCount++;
+        }
+
         const ImGuiTableFlags tableFlags = ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.PadOuterX;
         if (!ImGui.BeginTable("Vendors", columnCount, tableFlags, ImGui.GetContentRegionAvail()))
         {
@@ -200,6 +245,11 @@ public class VendorResultsWindow : ThemedWindow
             ImGui.TableSetupColumn("Obtain Requirement");
         }
 
+        if (showRequirements)
+        {
+            ImGui.TableSetupColumn("Requirement");
+        }
+
         ImGui.TableHeadersRow();
 
         _showTeleportSlot = Service.Configuration.ShowTeleportButton
@@ -217,7 +267,7 @@ public class VendorResultsWindow : ThemedWindow
                 costStr = costStr.Length > 0 ? costStr[..^2] : "";
             }
 
-            DrawTableRow(npcInfo, npcInfo.ShopName, npcInfo.Location, costStr);
+            DrawTableRow(npcInfo, npcInfo.ShopName, npcInfo.Location, costStr, showRequirements);
         }
 
         ImGui.EndTable();

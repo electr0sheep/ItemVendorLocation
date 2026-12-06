@@ -320,7 +320,7 @@ public partial class ItemLookup
                     return false;
                 }
 
-                AddSpecialItem(_specialShops.GetRow(value), npcBase, resident);
+                AddSpecialItem(_specialShops.GetRow(value), npcBase, resident, gemstoneTraderRank: 1);
                 return true;
         }
     }

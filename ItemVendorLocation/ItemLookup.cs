@@ -89,6 +89,7 @@ public partial class ItemLookup
 
         BuildNpcLocation();
         ApplyNpcLocationCorrections();
+        BuildSharedFateZones();
         BuildVendors();
         AddAchievementItem();
 #if DEBUG
@@ -161,8 +162,11 @@ public partial class ItemLookup
         var fateShop = _fateShops.GetRowOrDefault(npcBase.RowId);
         if (fateShop.HasValue)
         {
+            // Each shop holds the stock of one shared FATE rank, lowest rank first
+            var rank = 0;
             foreach (var specialShop in fateShop.Value.SpecialShop)
             {
+                rank++;
                 var specialShopCustom = _specialShops.GetRowOrDefault(specialShop.RowId);
 
                 if (specialShopCustom == null)
@@ -170,7 +174,7 @@ public partial class ItemLookup
                     continue;
                 }
 
-                AddSpecialItem(specialShopCustom.Value, npcBase, resident);
+                AddSpecialItem(specialShopCustom.Value, npcBase, resident, gemstoneTraderRank: rank);
             }
 
             return;

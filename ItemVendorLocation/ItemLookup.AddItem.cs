@@ -14,10 +14,12 @@ public partial class ItemLookup
 public partial class ItemLookup
 #endif
 {
-    private void AddSpecialItem(SpecialShop specialShop, ENpcBase npcBase, ENpcResident resident, ItemType type = ItemType.SpecialShop, string? shop = null)
+    private void AddSpecialItem(SpecialShop specialShop, ENpcBase npcBase, ENpcResident resident, ItemType type = ItemType.SpecialShop, string? shop = null, int gemstoneTraderRank = 0)
     {
         foreach (var entry in specialShop.Item)
         {
+            var requirements = GetRequirements(entry.Quest.RowId, entry.AchievementUnlock, npcBase.RowId, gemstoneTraderRank);
+
             for (var i = 0; i < entry.ReceiveItems.Count; i++)
             {
                 var item = entry.ReceiveItems[i].Item.Value;
@@ -29,7 +31,7 @@ public partial class ItemLookup
                     achievementDescription = _achievements.Where(i => i.Item.Value.RowId == item.RowId).Select(i => i.Description).First().ExtractText();
                 }
 
-                AddItem_Internal(item.RowId, item.Name.ExtractText(), npcBase.RowId, resident.Singular.ExtractText(), shop, costs, _npcLocations.TryGetValue(npcBase.RowId, out var value) ? value : null, type, achievementDescription, entry.Category.First().RowId);
+                AddItem_Internal(item.RowId, item.Name.ExtractText(), npcBase.RowId, resident.Singular.ExtractText(), shop, costs, _npcLocations.TryGetValue(npcBase.RowId, out var value) ? value : null, type, achievementDescription, entry.Category.First().RowId, requirements);
             }
         }
     }
@@ -368,7 +370,7 @@ public partial class ItemLookup
 
     private void AddItem_Internal(uint itemId, string itemName, uint npcId, string npcName, string? shopName, List<Tuple<uint, string>> cost, NpcLocation npcLocation,
                                   ItemType type,
-                                  string achievementDesc = "", uint categoryId = 0)
+                                  string achievementDesc = "", uint categoryId = 0, List<Requirement>? requirements = null)
     {
         if (itemId == 0)
         {
@@ -384,7 +386,7 @@ public partial class ItemLookup
             {
                 Id = itemId,
                 Name = itemName,
-                NpcInfos = new() { new() { Id = npcId, Location = npcLocation, Costs = cost, Name = npcName, ShopName = shopName } },
+                NpcInfos = new() { new() { Id = npcId, Location = npcLocation, Costs = cost, Name = npcName, ShopName = shopName, Requirements = requirements } },
                 Type = type,
                 AchievementDescription = achievementDesc,
                 SpecialShopCategory = categoryId,
@@ -398,7 +400,7 @@ public partial class ItemLookup
             {
                 Id = itemId,
                 Name = itemName,
-                NpcInfos = new() { new() { Id = npcId, Location = npcLocation, Costs = cost, Name = npcName, ShopName = shopName } },
+                NpcInfos = new() { new() { Id = npcId, Location = npcLocation, Costs = cost, Name = npcName, ShopName = shopName, Requirements = requirements } },
                 Type = type,
                 AchievementDescription = achievementDesc,
                 SpecialShopCategory = categoryId,
@@ -413,7 +415,7 @@ public partial class ItemLookup
 
         if (itemInfo.NpcInfos.Find(j => j.Id == npcId) == null)
         {
-            itemInfo.NpcInfos.Add(new() { Id = npcId, Location = npcLocation, Name = npcName, Costs = cost, ShopName = shopName });
+            itemInfo.NpcInfos.Add(new() { Id = npcId, Location = npcLocation, Name = npcName, Costs = cost, ShopName = shopName, Requirements = requirements });
         }
     }
 }

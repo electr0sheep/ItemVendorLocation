@@ -73,3 +73,7 @@ I appreciate everyone who has contributed, visible over there to the right.
 It would be remiss of me to not give special mention to [Nuko](https://github.com/Nukoooo) for a near complete rewrite.
 They reworked the plugin to completly remove Garland Tools as the data source. This must have taken a ton of work, and is
 much appreciated! In addition to this, Nuko continues to maintain and add features to the plugin regularly. Thanks a ton Nuko!
+
+Also, I've realized I should have added this line years ago when I first created the plugin. The plugin used many of the
+existing community plugins and tools as inspiration. I have tried to make those sources obvious, but I'm sure I've missed many.
+Thank you to all the community devs, without whom this plugin would simply not exist!

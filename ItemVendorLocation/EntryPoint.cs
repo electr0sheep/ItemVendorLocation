@@ -134,6 +134,11 @@ public class EntryPoint : IDalamudPlugin
 
     private void ContextMenu_OnMenuOpened(IMenuOpenedArgs args)
     {
+        if (!Service.Configuration.ShowContextMenuItem)
+        {
+            return;
+        }
+
         var itemInfos = Utilities.GetItemInfoFromContextMenu(args);
         if (itemInfos.Count == 0)
         {
@@ -238,6 +243,11 @@ public class EntryPoint : IDalamudPlugin
 
     private void OnOpenChatTwoItemContextMenu(uint itemId)
     {
+        if (!Service.Configuration.ShowContextMenuItem)
+        {
+            return;
+        }
+
         var itemInfo = ItemLookup.GetItemInfo(itemId);
         if (itemInfo == null)
         {

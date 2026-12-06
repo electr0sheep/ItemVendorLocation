@@ -25,6 +25,7 @@ public class PluginConfiguration : IPluginConfiguration
     public bool HighlightMenuSelections { get; set; } = true;
     public Vector4 ShopHighlightColor { get; set; } = ImGuiColors.DalamudRed;
     public VirtualKey SearchDisplayModifier { get; set; } = VirtualKey.NO_KEY;
+    public AccentColor Accent { get; set; } = AccentColor.Gold;
 #if DEBUG
     public int BuildDebugVendorInfo { get; set; } = 0;
 #endif

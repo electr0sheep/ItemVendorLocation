@@ -53,6 +53,7 @@ public class EntryPoint : IDalamudPlugin
         ItemLookup = new();
         Service.Plugin = this;
         Service.Configuration = pi.GetPluginConfig() as PluginConfiguration ?? new PluginConfiguration();
+        GUI.Theme.SetAccent(Service.Configuration.Accent);
         Service.ChatTwoIpc = new(pi);
         Service.ChatTwoIpc.Enable();
         Service.ItemVendorLocationIpc = new();

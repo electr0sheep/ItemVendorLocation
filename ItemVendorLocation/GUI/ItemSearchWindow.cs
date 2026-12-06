@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 
 namespace ItemVendorLocation.GUI;
-public class ItemSearchWindow : Window
+public class ItemSearchWindow : ThemedWindow
 {
     private string searchName = "";
     private int selectedItem;
@@ -21,12 +21,12 @@ public class ItemSearchWindow : Window
         Size = new Vector2(740, 400);
     }
 
-    public override void Draw()
+    protected override void DrawContent()
     {
         var filteredItems = Service.Plugin.ItemLookup.GetItems().Where(i => i.Value.Name.Contains(searchName, StringComparison.CurrentCultureIgnoreCase));
-        ImGui.Text("Search:");
-        ImGui.SameLine();
-        _ = ImGui.InputText("##ItemNameSearchFilter", ref searchName, 60);
+        ImGui.SetNextItemWidth(-1);
+        _ = ImGui.InputTextWithHint("##ItemNameSearchFilter", "Search", ref searchName, 60);
+        ImGui.SetNextItemWidth(-1);
         if (ImGui.ListBox("##ItemSearchList", ref selectedItem, filteredItems.Select(i => i.Value.Name).ToArray(), filteredItems.ToArray().Length))
         {
             var item = filteredItems.ElementAt(selectedItem).Value;

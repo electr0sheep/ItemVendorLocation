@@ -1,25 +1,40 @@
-﻿using System.Linq;
+﻿using System;
+using System.Linq;
 using Dalamud.Interface.Windowing;
 using ItemVendorLocation.Models;
 using System.Numerics;
+using Dalamud.Interface;
 using Dalamud.Interface.Components;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Colors;
 
 namespace ItemVendorLocation.GUI;
 
-public class VendorResultsWindow : Window
+public class VendorResultsWindow : ThemedWindow
 {
+    private const FontAwesomeIcon TeleportIcon = FontAwesomeIcon.LocationArrow;
+
     private ItemInfo _itemToDisplay;
+    private bool _showTeleportSlot;
 
     public VendorResultsWindow() : base("Item Vendor Location")
     {
+        WindowPadding = Theme.Space.Md;
         SizeConstraints = new WindowSizeConstraints()
         {
-            MinimumSize = new(409, 120),
+            MinimumSize = new(460, 190),
             MaximumSize = new(-1, -1),
         };
+
+        TitleBarButtons.Add(new TitleBarButton
+        {
+            Icon = FontAwesomeIcon.Cog,
+            IconOffset = new Vector2(2, 1),
+            Click = _ => Service.SettingsUi.Toggle(),
+            ShowTooltip = () => ImGui.SetTooltip("Open settings"),
+        });
     }
 
     private void DrawTableRow(NpcInfo npcInfo, string shopName, NpcLocation location, string costStr, bool showRequirements)
@@ -27,21 +42,26 @@ public class VendorResultsWindow : Window
         ImGui.TableNextRow();
         _ = ImGui.TableNextColumn();
 #if DEBUG
+        ImGui.AlignTextToFramePadding();
         ImGui.Text(npcInfo.Id.ToString());
         _ = ImGui.TableNextColumn();
 #endif
+        ImGui.AlignTextToFramePadding();
         ImGui.Text(npcInfo.Name);
         _ = ImGui.TableNextColumn();
         if (Service.Configuration.ShowShopName && _itemToDisplay.HasShopNames())
         {
+            ImGui.AlignTextToFramePadding();
             ImGui.Text(shopName ?? "");
             _ = ImGui.TableNextColumn();
         }
 
+        DrawTeleportSlot(npcInfo, location);
         if (location != null)
         {
             if (location.TerritoryType == 282)
             {
+                ImGui.AlignTextToFramePadding();
                 ImGui.Text("Player Housing");
             }
             else
@@ -56,7 +76,7 @@ public class VendorResultsWindow : Window
                 placeString = $"{placeString} ({location.MapX:F1}, {location.MapY:F1})";
 
                 // need to use an ID here, the armorer/blacksmith vendors have the same location, resulting in a problem otherwise
-                if (ImGui.Button($"{placeString}###{npcInfo.Id}"))
+                if (Widgets.LinkButton($"location{npcInfo.Id}", FontAwesomeIcon.MapMarkerAlt, placeString))
                 {
                     Service.HighlightObject.SetNpcInfo([npcInfo]);
                     _ = Service.GameGui.OpenMapWithMapLink(new(location.TerritoryType, location.MapId, location.MapX, location.MapY, 0f));
@@ -81,16 +101,19 @@ public class VendorResultsWindow : Window
         }
         else
         {
-            ImGui.Text("No location");
+            ImGui.AlignTextToFramePadding();
+            Widgets.Text("No location", Theme.TextMuted);
         }
 
         _ = ImGui.TableNextColumn();
 
-        ImGui.Text(costStr);
+        ImGui.AlignTextToFramePadding();
+        ImGui.Text(costStr.TrimEnd());
 
         if (_itemToDisplay.Type == ItemType.Achievement)
         {
             _ = ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
             ImGui.Text(_itemToDisplay.AchievementDescription);
         }
 
@@ -109,6 +132,7 @@ public class VendorResultsWindow : Window
 
     private static void DrawRequirement(Requirement requirement)
     {
+        ImGui.AlignTextToFramePadding();
         var status = requirement.Status;
         if (status == RequirementStatus.Unknown)
         {
@@ -142,11 +166,41 @@ public class VendorResultsWindow : Window
         IsOpen = false;
     }
 
-    public override void Draw()
+    protected override void DrawContent()
     {
-        ImGui.Text($"{_itemToDisplay.Name} Vendor list:");
-        ImGuiComponents.HelpMarker("You can right-click the button to copy vendor info to clipboard");
+        DrawHeader();
 
+        var cardHeight = MathF.Max(ImGui.GetContentRegionAvail().Y, Theme.Px(60f));
+        using var card = Widgets.Card("VendorListChild", 0f, cardHeight, Theme.Space.Sm);
+
+        // Compact frames inside the table, so a row is only as tall as its location button.
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, Theme.Px(10f, 3f));
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, Theme.Px(10f, 4f));
+        try
+        {
+            DrawTable();
+        }
+        finally
+        {
+            ImGui.PopStyleVar(2);
+        }
+    }
+
+    private void DrawHeader()
+    {
+        var vendorCount = _itemToDisplay.NpcInfos.Count;
+        const string help = "You can right-click the button to copy vendor info to clipboard";
+
+        ImGui.AlignTextToFramePadding();
+        ImGui.Text(_itemToDisplay.Name);
+        ImGui.SameLine(0f, Theme.Px(Theme.Space.Sm));
+        Widgets.Badge(vendorCount == 1 ? "1 vendor" : $"{vendorCount} vendors");
+        ImGui.SameLine(0f, Theme.Px(Theme.Space.Sm));
+        Widgets.HelpMarker(help);
+    }
+
+    private void DrawTable()
+    {
         var columnCount = 3;
 #if DEBUG
         columnCount++;
@@ -167,10 +221,12 @@ public class VendorResultsWindow : Window
             columnCount++;
         }
 
-        if (!ImGui.BeginChild("VendorListChild"))
+        const ImGuiTableFlags tableFlags = ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.PadOuterX;
+        if (!ImGui.BeginTable("Vendors", columnCount, tableFlags, ImGui.GetContentRegionAvail()))
+        {
             return;
-        if (!ImGui.BeginTable("Vendors", columnCount, ImGuiTableFlags.Borders | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new(-1, -1)))
-            return;
+        }
+
         ImGui.TableSetupScrollFreeze(0, 1);
 #if DEBUG
         ImGui.TableSetupColumn("NPC ID");
@@ -196,6 +252,8 @@ public class VendorResultsWindow : Window
 
         ImGui.TableHeadersRow();
 
+        _showTeleportSlot = Service.Configuration.ShowTeleportButton
+            && _itemToDisplay.NpcInfos.Any(npc => npc.Location != null && Service.Teleporter.FindNearestAetheryte(npc.Location) != null);
         foreach (var npcInfo in _itemToDisplay.NpcInfos)
         {
             string costStr;
@@ -213,7 +271,42 @@ public class VendorResultsWindow : Window
         }
 
         ImGui.EndTable();
-        ImGui.EndChild();
+    }
+
+    private void DrawTeleportSlot(NpcInfo npcInfo, NpcLocation location)
+    {
+        if (!_showTeleportSlot)
+        {
+            return;
+        }
+
+        if (location != null && Service.Teleporter.FindNearestAetheryte(location) is { } aetheryte)
+        {
+            if (ImGuiComponents.IconButton($"teleport{npcInfo.Id}", TeleportIcon))
+            {
+                Service.HighlightObject.SetNpcInfo([npcInfo]);
+                Service.Teleporter.TeleportNear(location);
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip($"Teleport to {aetheryte.PlaceName.Value.Name.ExtractText()}");
+            }
+        }
+        else
+        {
+            ImGui.Dummy(new Vector2(TeleportButtonWidth(), ImGui.GetFrameHeight()));
+        }
+
+        ImGui.SameLine();
+    }
+
+    private static float TeleportButtonWidth()
+    {
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            return ImGui.CalcTextSize(TeleportIcon.ToIconString()).X + (ImGui.GetStyle().FramePadding.X * 2f);
+        }
     }
 
     public void SetItemToDisplay(ItemInfo item)

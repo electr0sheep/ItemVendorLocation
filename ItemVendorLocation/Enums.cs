@@ -8,6 +8,16 @@ public enum ResultsViewType : byte
     Multiple = 2,
 }
 
+public enum AccentColor
+{
+    Gold = 0,
+    Blue = 1,
+    Aqua = 2,
+    Green = 3,
+    Violet = 4,
+    Rose = 5,
+}
+
 public enum CollectablesShopIconIndex : uint
 {
     Carpenter, Carpentry = 3,

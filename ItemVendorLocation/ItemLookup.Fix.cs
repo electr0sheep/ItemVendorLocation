@@ -163,7 +163,10 @@ public partial class ItemLookup
             case 1025763: // doman junkmonger
                 AddGilShopItem(_gilShops.GetRow(262919), npcBase, resident);
                 return true;
-            case 1027123: // eureka expedition artisan
+            case 1026496: // eureka expedition artisan (pyros)
+                AddSpecialItem(_specialShops.GetRow(1769928), npcBase, resident);
+                return true;
+            case 1027123: // eureka expedition artisan (hydatos)
                 AddSpecialItem(_specialShops.GetRow(1769934), npcBase, resident);
                 AddSpecialItem(_specialShops.GetRow(1769935), npcBase, resident);
                 return true;

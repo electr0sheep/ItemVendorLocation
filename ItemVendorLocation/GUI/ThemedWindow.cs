@@ -17,6 +17,7 @@ public abstract class ThemedWindow : Window
     public override void PreDraw()
     {
         Theme.Enabled = Service.Configuration.UseCustomUi;
+        Theme.SetMode(Service.Configuration.ThemeMode);
         _theme = Theme.Enabled ? Theme.Push(WindowPadding) : null;
     }
 

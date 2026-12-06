@@ -28,6 +28,7 @@ public class PluginConfiguration : IPluginConfiguration
     public VirtualKey SearchDisplayModifier { get; set; } = VirtualKey.NO_KEY;
     public AccentColor Accent { get; set; } = AccentColor.Gold;
     public bool UseCustomUi { get; set; } = true;
+    public ThemeMode ThemeMode { get; set; } = ThemeMode.System;
 #if DEBUG
     public int BuildDebugVendorInfo { get; set; } = 0;
 #endif

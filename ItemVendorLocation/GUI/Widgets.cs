@@ -99,7 +99,7 @@ internal static class Widgets
 
         var knobRadius = (height * 0.5f) - Theme.Px(3f);
         var knobCenter = new Vector2(trackMin.X + (height * 0.5f) + ((width - height) * on), trackMin.Y + (height * 0.5f));
-        draw.AddCircleFilled(knobCenter, knobRadius, Theme.U32(Vector4.Lerp(Theme.Text, Theme.TitleBar, on)));
+        draw.AddCircleFilled(knobCenter, knobRadius, Theme.U32(Vector4.Lerp(Theme.KnobOff, Theme.KnobOn, on)));
 
         if (text.Length > 0)
         {

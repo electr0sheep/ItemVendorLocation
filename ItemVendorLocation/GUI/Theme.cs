@@ -2,40 +2,87 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Microsoft.Win32;
 
 namespace ItemVendorLocation.GUI;
 
 internal static class Theme
 {
-    public static readonly Vector4 Bg = Hex(0x15161A);
-    public static readonly Vector4 TitleBar = Hex(0x0F1013);
-    public static readonly Vector4 Surface = Hex(0x1C1E23);
-    public static readonly Vector4 SurfaceHover = Hex(0x24272D);
-    public static readonly Vector4 SurfaceActive = Hex(0x2C3037);
-    public static readonly Vector4 Border = Hex(0x2A2D34);
-    public static readonly Vector4 BorderStrong = Hex(0x3D414A);
+    private static readonly Palette Dark = new()
+    {
+        Bg = Hex(0x15161A),
+        TitleBar = Hex(0x0F1013),
+        Surface = Hex(0x1C1E23),
+        SurfaceHover = Hex(0x24272D),
+        SurfaceActive = Hex(0x2C3037),
+        Border = Hex(0x2A2D34),
+        BorderStrong = Hex(0x3D414A),
+        Input = Hex(0x0F1013),
+        InputHover = Hex(0x171A1E),
+        InputActive = Hex(0x1F2227),
+        Button = Hex(0x2D3037),
+        ButtonHover = Hex(0x373B43),
+        ButtonActive = Hex(0x42464F),
+        Text = Hex(0xECEDEF),
+        TextMuted = Hex(0xA2A6AE),
+        TextFaint = Hex(0x6A6F78),
+    };
 
-    public static readonly Vector4 Input = Hex(0x0F1013);
-    public static readonly Vector4 InputHover = Hex(0x171A1E);
-    public static readonly Vector4 InputActive = Hex(0x1F2227);
-    public static readonly Vector4 Button = Hex(0x2D3037);
-    public static readonly Vector4 ButtonHover = Hex(0x373B43);
-    public static readonly Vector4 ButtonActive = Hex(0x42464F);
+    private static readonly Palette Light = new()
+    {
+        IsLight = true,
+        Bg = Hex(0xF3F4F6),
+        TitleBar = Hex(0xE4E6EA),
+        Surface = Hex(0xFFFFFF),
+        SurfaceHover = Hex(0xF0F1F4),
+        SurfaceActive = Hex(0xE4E6EA),
+        Border = Hex(0xDCDFE4),
+        BorderStrong = Hex(0xC2C6CE),
+        Input = Hex(0xEEF0F3),
+        InputHover = Hex(0xE6E8EC),
+        InputActive = Hex(0xDDE0E5),
+        Button = Hex(0xE4E6EA),
+        ButtonHover = Hex(0xD8DBE0),
+        ButtonActive = Hex(0xCBCFD6),
+        Text = Hex(0x1B1D21),
+        TextMuted = Hex(0x5C616B),
+        TextFaint = Hex(0x8E939C),
+    };
 
-    private static readonly Vector4 CustomText = Hex(0xECEDEF);
-    private static readonly Vector4 CustomTextMuted = Hex(0xA2A6AE);
-    private static readonly Vector4 CustomTextFaint = Hex(0x6A6F78);
+    private static Palette _palette = Dark;
+    private static bool _systemIsLight;
+    private static long? _systemCheckedAt;
+
+    public static Vector4 Bg => _palette.Bg;
+    public static Vector4 TitleBar => _palette.TitleBar;
+    public static Vector4 Surface => _palette.Surface;
+    public static Vector4 SurfaceHover => _palette.SurfaceHover;
+    public static Vector4 SurfaceActive => _palette.SurfaceActive;
+    public static Vector4 Border => _palette.Border;
+    public static Vector4 BorderStrong => _palette.BorderStrong;
+
+    public static Vector4 Input => _palette.Input;
+    public static Vector4 InputHover => _palette.InputHover;
+    public static Vector4 InputActive => _palette.InputActive;
+    public static Vector4 Button => _palette.Button;
+    public static Vector4 ButtonHover => _palette.ButtonHover;
+    public static Vector4 ButtonActive => _palette.ButtonActive;
 
     // Off while a window uses stock controls in the user's own Dalamud style, set per window by ThemedWindow
     public static bool Enabled { get; set; } = true;
 
-    public static Vector4 Text => Enabled ? CustomText : StyleColor(ImGuiCol.Text);
-    public static Vector4 TextMuted => Enabled ? CustomTextMuted : StyleColor(ImGuiCol.TextDisabled);
-    public static Vector4 TextFaint => Enabled ? CustomTextFaint : StyleColor(ImGuiCol.TextDisabled);
+    public static Vector4 Text => Enabled ? _palette.Text : StyleColor(ImGuiCol.Text);
+    public static Vector4 TextMuted => Enabled ? _palette.TextMuted : StyleColor(ImGuiCol.TextDisabled);
+    public static Vector4 TextFaint => Enabled ? _palette.TextFaint : StyleColor(ImGuiCol.TextDisabled);
+
+    // The knob of a toggle that is off / on, and the tint on every other table row
+    public static Vector4 KnobOff => _palette.IsLight ? Vector4.One : _palette.Text;
+    public static Vector4 KnobOn => _palette.IsLight ? Vector4.One : _palette.TitleBar;
+    public static Vector4 RowAlt => _palette.IsLight ? new Vector4(0f, 0f, 0f, 0.03f) : new Vector4(1f, 1f, 1f, 0.025f);
 
     public static AccentColor Current { get; private set; }
     public static Vector4 Accent { get; private set; }
-    public static Vector4 AccentHover { get; private set; }
+    public static Vector4 AccentHover => Vector4.Lerp(Accent, _palette.IsLight ? new Vector4(0f, 0f, 0f, 1f) : Vector4.One, 0.14f) with { W = 1f };
     public static Vector4 AccentSoft { get; private set; }
 
     static Theme() => SetAccent(AccentColor.Gold);
@@ -54,8 +101,35 @@ internal static class Theme
     {
         Current = accent;
         Accent = ColorOf(accent);
-        AccentHover = Vector4.Lerp(Accent, Vector4.One, 0.14f) with { W = 1f };
         AccentSoft = Accent with { W = 0.16f };
+    }
+
+    public static void SetMode(ThemeMode mode)
+    {
+        var light = mode == ThemeMode.Light || (mode == ThemeMode.System && SystemIsLight());
+        _palette = light ? Light : Dark;
+    }
+
+    // The Windows "app mode" color setting, re-read every couple of seconds
+    private static bool SystemIsLight()
+    {
+        var now = Environment.TickCount64;
+        if (_systemCheckedAt is { } checkedAt && now - checkedAt < 2000)
+        {
+            return _systemIsLight;
+        }
+
+        _systemCheckedAt = now;
+        try
+        {
+            _systemIsLight = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is int value && value != 0;
+        }
+        catch (Exception)
+        {
+            _systemIsLight = false;
+        }
+
+        return _systemIsLight;
     }
 
     public static Vector4 ColorOf(AccentColor accent) => accent switch
@@ -120,7 +194,7 @@ internal static class Theme
         scope.Color(ImGuiCol.TableBorderStrong, BorderStrong);
         scope.Color(ImGuiCol.TableBorderLight, Border);
         scope.Color(ImGuiCol.TableRowBg, Vector4.Zero);
-        scope.Color(ImGuiCol.TableRowBgAlt, new Vector4(1f, 1f, 1f, 0.025f));
+        scope.Color(ImGuiCol.TableRowBgAlt, RowAlt);
 
         // The close button's hit box grows with FramePadding.X, and Dalamud clears it by ItemInnerSpacing.X.
         var inherited = ImGui.GetStyle();
@@ -179,6 +253,27 @@ internal static class Theme
         ((rgb >> 8) & 0xFF) / 255f,
         (rgb & 0xFF) / 255f,
         1f);
+
+    private sealed class Palette
+    {
+        public bool IsLight { get; init; }
+        public Vector4 Bg { get; init; }
+        public Vector4 TitleBar { get; init; }
+        public Vector4 Surface { get; init; }
+        public Vector4 SurfaceHover { get; init; }
+        public Vector4 SurfaceActive { get; init; }
+        public Vector4 Border { get; init; }
+        public Vector4 BorderStrong { get; init; }
+        public Vector4 Input { get; init; }
+        public Vector4 InputHover { get; init; }
+        public Vector4 InputActive { get; init; }
+        public Vector4 Button { get; init; }
+        public Vector4 ButtonHover { get; init; }
+        public Vector4 ButtonActive { get; init; }
+        public Vector4 Text { get; init; }
+        public Vector4 TextMuted { get; init; }
+        public Vector4 TextFaint { get; init; }
+    }
 
     internal sealed class Scope : IDisposable
     {

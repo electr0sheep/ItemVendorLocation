@@ -18,6 +18,13 @@ public enum AccentColor
     Rose = 5,
 }
 
+public enum ThemeMode
+{
+    System = 0,
+    Light = 1,
+    Dark = 2,
+}
+
 public enum CollectablesShopIconIndex : uint
 {
     Carpenter, Carpentry = 3,

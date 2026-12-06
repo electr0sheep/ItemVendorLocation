@@ -17,6 +17,9 @@ public class SettingsWindow : ThemedWindow
     private const float ControlWidth = 200f;
     private const int ChatColorsPerRow = 16;
 
+    // In the order of the ThemeMode values
+    private static readonly string[] ThemeModeNames = ["System Default", "Light", "Dark"];
+
     // UIColor rows by id, and the first row of each distinct colour for the picker.
     private Dictionary<uint, uint>? _uiColors;
     private List<(uint RowId, uint Rgba)>? _chatColorChoices;
@@ -297,6 +300,15 @@ If disabled, they use standard controls and follow your Dalamud style."))
         if (!Theme.Enabled)
         {
             return;
+        }
+
+        var themeModes = Enum.GetValues<ThemeMode>();
+        var selectedThemeMode = Array.IndexOf(themeModes, Service.Configuration.ThemeMode);
+        Widgets.SettingLabel("Theme", @"System Default follows the app mode in your Windows color settings.", Theme.Px(ControlWidth));
+        if (ImGui.Combo("##ThemeMode", ref selectedThemeMode, ThemeModeNames, ThemeModeNames.Length))
+        {
+            Service.Configuration.ThemeMode = themeModes[selectedThemeMode];
+            Service.Configuration.Save();
         }
 
         ImGui.AlignTextToFramePadding();

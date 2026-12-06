@@ -9,6 +9,7 @@ using Lumina.Excel.Sheets;
 using Lumina.Text.Expressions;
 using Lumina.Text.ReadOnly;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using static System.Net.Mime.MediaTypeNames;
 
@@ -17,6 +18,9 @@ internal class HighlightMenus : IDisposable
 {
     private NpcInfo[] _npcInfo = [];
     private ItemInfo? _itemInfo = null;
+
+    // Text nodes we recolored, with the color they had before and the one we gave them
+    private readonly Dictionary<nint, (uint Original, uint Highlight)> _highlightedText = new();
 
     public HighlightMenus()
     {
@@ -27,13 +31,18 @@ internal class HighlightMenus : IDisposable
     {
         if (!Service.Configuration.HighlightMenuSelections || _npcInfo == null || _npcInfo.Length == 0)
         {
+            if (_highlightedText.Count > 0)
+            {
+                HighlightInclusionShopAddon(false);
+            }
+
             return;
         }
 
         HighlightShopAddon();
         HighlightSelectIconStringAddon();
         HighlightSelectStringAddon();
-        HighlightInclusionShopAddon();
+        HighlightInclusionShopAddon(true);
         HighlightShopExchangeCurrencyAddon();
         HighlightShopExchangeItemAddon();
         HighlightCollectablesShopAddon();
@@ -193,12 +202,13 @@ internal class HighlightMenus : IDisposable
         }
     }
 
-    private unsafe void HighlightInclusionShopAddon()
+    private unsafe void HighlightInclusionShopAddon(bool highlight)
     {
         var inclusionShopAddonPtr = Service.GameGui.GetAddonByName("InclusionShop");
 
         if (inclusionShopAddonPtr == nint.Zero)
         {
+            _highlightedText.Clear();
             return;
         }
 
@@ -213,58 +223,8 @@ internal class HighlightMenus : IDisposable
             return;
         }
 
-        foreach (uint index in Enumerable.Range(0, category->List->ListLength))
-        {
-            var listItemRenderer = category->List->ItemRendererList[index].AtkComponentListItemRenderer;
-            if (listItemRenderer == null)
-            {
-                continue;
-            }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(4);
-            if (text == null)
-            {
-                continue;
-            }
-            var textValue = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            try
-            {
-                if (_npcInfo.Any(n => n.ShopName == null ? false : n.ShopName.Split("\n").Any(s => string.Equals(s, textValue))))
-                {
-                    text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                    break;
-                }
-            }
-            catch (NullReferenceException)
-            {
-                continue;
-            }
-        }
-        foreach (uint index in Enumerable.Range(0, subcategory->List->ListLength))
-        {
-            var listItemRenderer = subcategory->List->ItemRendererList[index].AtkComponentListItemRenderer;
-            if (listItemRenderer == null)
-            {
-                continue;
-            }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(4);
-            if (text == null)
-            {
-                continue;
-            }
-            var textValue = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            try
-            {
-                if (_npcInfo.Any(n => n.ShopName == null ? false : n.ShopName.Split("\n").Any(s => string.Equals(s, textValue))))
-                {
-                    text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                    break;
-                }
-            }
-            catch (NullReferenceException)
-            {
-                continue;
-            }
-        }
+        HighlightShopNames(category->List, highlight);
+        HighlightShopNames(subcategory->List, highlight);
 
         if (itemList == null)
         {
@@ -284,14 +244,61 @@ internal class HighlightMenus : IDisposable
                 continue;
             }
             var itemName = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            if (itemName == _itemInfo?.Name)
+            var isTarget = highlight && itemName == _itemInfo?.Name;
+            var changed = SetHighlighted(text, isTarget);
+            // A restored row is only refreshed while it still shows the text we set
+            if (isTarget || (changed && text->NodeText.ToString() == itemName))
             {
-                text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
                 // strangely, it doesn't seem like the list gets its color updated until we set the text below
                 text->SetText(itemName);
-                return;
             }
         }
+    }
+
+    private unsafe void HighlightShopNames(AtkComponentList* list, bool highlight)
+    {
+        foreach (uint index in Enumerable.Range(0, list->ListLength))
+        {
+            var listItemRenderer = list->ItemRendererList[index].AtkComponentListItemRenderer;
+            if (listItemRenderer == null)
+            {
+                continue;
+            }
+            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(4);
+            if (text == null)
+            {
+                continue;
+            }
+            var textValue = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
+            _ = SetHighlighted(text, highlight && _npcInfo.Any(n => n.ShopName != null && n.ShopName.Split("\n").Any(s => string.Equals(s, textValue))));
+        }
+    }
+
+    // Returns true when the node's color changed
+    private unsafe bool SetHighlighted(AtkTextNode* text, bool highlighted)
+    {
+        var key = (nint)text;
+        var isOurs = _highlightedText.TryGetValue(key, out var saved) && text->TextColor.RGBA == saved.Highlight;
+        if (!highlighted)
+        {
+            if (!_highlightedText.Remove(key) || !isOurs)
+            {
+                return false;
+            }
+
+            text->TextColor.RGBA = saved.Original;
+            return true;
+        }
+
+        var highlight = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor).RGBA;
+        if (text->TextColor.RGBA == highlight)
+        {
+            return false;
+        }
+
+        _highlightedText[key] = (isOurs ? saved.Original : text->TextColor.RGBA, highlight);
+        text->TextColor.RGBA = highlight;
+        return true;
     }
 
     private unsafe void HighlightShopExchangeCurrencyAddon()

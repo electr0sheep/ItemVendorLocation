@@ -97,6 +97,7 @@ public class VendorResultsWindow : ThemedWindow
 
                 if (isHoveringButton)
                 {
+                    ImGui.SetTooltip("Open map");
                     if (ImGui.IsMouseReleased(ImGuiMouseButton.Right))
                     {
                         ImGui.SetClipboardText($"{_itemToDisplay.Name} -> {npcInfo.Name}@{placeString}, costs {costStr}");

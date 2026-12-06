@@ -392,6 +392,7 @@ public class VendorResultsWindow : ThemedWindow
 
             if (ImGui.IsItemHovered())
             {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 ImGui.SetTooltip($"Teleport to {aetheryte.PlaceName.Value.Name.ExtractText()}");
             }
         }

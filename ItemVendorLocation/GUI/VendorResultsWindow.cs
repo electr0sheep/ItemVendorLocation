@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Linq;
+using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Interface.Windowing;
 using ItemVendorLocation.Models;
 using System.Numerics;
@@ -16,8 +17,18 @@ public class VendorResultsWindow : ThemedWindow
 {
     private const FontAwesomeIcon TeleportIcon = FontAwesomeIcon.LocationArrow;
 
+    private const int MaxColumns = 8;
+
     private ItemInfo _itemToDisplay;
     private bool _showTeleportSlot;
+
+    // Width each column needs, measured while drawing so the table knows when it has to scroll sideways
+    private readonly float[] _columnWidths = new float[MaxColumns];
+    private readonly float[] _headerWidths = new float[MaxColumns];
+    private readonly float[] _drawnWidths = new float[MaxColumns];
+    private int _columnsSetUp;
+    private bool _cellOpen;
+    private bool _cellVisible;
 
     public VendorResultsWindow() : base("Item Vendor Location")
     {
@@ -40,20 +51,20 @@ public class VendorResultsWindow : ThemedWindow
     private void DrawTableRow(NpcInfo npcInfo, string shopName, NpcLocation location, string costStr, bool showRequirements)
     {
         ImGui.TableNextRow();
-        _ = ImGui.TableNextColumn();
+        NextCell();
 #if DEBUG
         ImGui.AlignTextToFramePadding();
         ImGui.Text(npcInfo.Id.ToString());
-        _ = ImGui.TableNextColumn();
+        NextCell();
 #endif
         ImGui.AlignTextToFramePadding();
         ImGui.Text(npcInfo.Name);
-        _ = ImGui.TableNextColumn();
+        NextCell();
         if (Service.Configuration.ShowShopName && _itemToDisplay.HasShopNames())
         {
             ImGui.AlignTextToFramePadding();
             ImGui.Text(shopName ?? "");
-            _ = ImGui.TableNextColumn();
+            NextCell();
         }
 
         DrawTeleportSlot(npcInfo, location);
@@ -105,27 +116,106 @@ public class VendorResultsWindow : ThemedWindow
             Widgets.Text("No location", Theme.TextMuted);
         }
 
-        _ = ImGui.TableNextColumn();
+        NextCell();
 
-        ImGui.AlignTextToFramePadding();
-        ImGui.Text(costStr.TrimEnd());
+        DrawCosts(npcInfo, costStr);
 
         if (_itemToDisplay.Type == ItemType.Achievement)
         {
-            _ = ImGui.TableNextColumn();
+            NextCell();
             ImGui.AlignTextToFramePadding();
             ImGui.Text(_itemToDisplay.AchievementDescription);
         }
 
         if (showRequirements)
         {
-            _ = ImGui.TableNextColumn();
+            NextCell();
             if (npcInfo.Requirements != null)
             {
                 foreach (var requirement in npcInfo.Requirements)
                 {
                     DrawRequirement(requirement);
                 }
+            }
+        }
+
+        EndCell();
+    }
+
+    private void NextCell()
+    {
+        EndCell();
+        _cellVisible = ImGui.TableNextColumn();
+        ImGui.BeginGroup();
+        _cellOpen = true;
+    }
+
+    private void EndCell()
+    {
+        if (!_cellOpen)
+        {
+            return;
+        }
+
+        _cellOpen = false;
+        ImGui.EndGroup();
+        var column = ImGui.TableGetColumnIndex();
+        if (_cellVisible && column is >= 0 and < MaxColumns)
+        {
+            _drawnWidths[column] = MathF.Max(_drawnWidths[column], ImGui.GetItemRectSize().X);
+        }
+    }
+
+    private void SetupColumn(string label)
+    {
+        ImGui.TableSetupColumn(label);
+        _headerWidths[_columnsSetUp] = ImGui.CalcTextSize(label).X;
+        _drawnWidths[_columnsSetUp] = -1f;
+        _columnsSetUp++;
+    }
+
+    // 0 lets the columns share the visible width, a wider value makes the table scroll sideways
+    private float GetScrollWidth(int columnCount, float available)
+    {
+        var style = ImGui.GetStyle();
+        var needed = 0f;
+        for (var i = 0; i < columnCount; i++)
+        {
+            needed += _columnWidths[i] + (style.CellPadding.X * 2f) + 1f;
+        }
+
+        return needed > available - style.ScrollbarSize ? MathF.Max(needed, available) : 0f;
+    }
+
+    // Costs paid with an item become buttons that link the item in chat
+    private static void DrawCosts(NpcInfo npcInfo, string costStr)
+    {
+        if (npcInfo.Costs == null || npcInfo.Costs.All(cost => cost.ItemId == 0))
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text(costStr.TrimEnd());
+            return;
+        }
+
+        for (var i = 0; i < npcInfo.Costs.Count; i++)
+        {
+            var cost = npcInfo.Costs[i];
+            var label = $"{cost.Name} x{cost.Amount}";
+            if (cost.ItemId == 0)
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.Text(label);
+                continue;
+            }
+
+            if (Widgets.LinkButton($"cost{npcInfo.Id}_{i}", FontAwesomeIcon.Link, label))
+            {
+                Utilities.OutputChatLine(SeString.CreateItemLink(cost.ItemId, false));
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Link in chat");
             }
         }
     }
@@ -221,33 +311,36 @@ public class VendorResultsWindow : ThemedWindow
             columnCount++;
         }
 
-        const ImGuiTableFlags tableFlags = ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.PadOuterX;
-        if (!ImGui.BeginTable("Vendors", columnCount, tableFlags, ImGui.GetContentRegionAvail()))
+        const ImGuiTableFlags tableFlags = ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.PadOuterX;
+        var available = ImGui.GetContentRegionAvail();
+        if (!ImGui.BeginTable("Vendors", columnCount, tableFlags, available, GetScrollWidth(columnCount, available.X)))
         {
             return;
         }
 
+        _columnsSetUp = 0;
+
         ImGui.TableSetupScrollFreeze(0, 1);
 #if DEBUG
-        ImGui.TableSetupColumn("NPC ID");
+        SetupColumn("NPC ID");
 #endif
-        ImGui.TableSetupColumn("NPC Name");
+        SetupColumn("NPC Name");
         if (Service.Configuration.ShowShopName && _itemToDisplay.HasShopNames())
         {
-            ImGui.TableSetupColumn("Shop Name");
+            SetupColumn("Shop Name");
         }
 
-        ImGui.TableSetupColumn("Location");
-        ImGui.TableSetupColumn(_itemToDisplay.Type == ItemType.CollectableExchange ? "Exchange Rate" : "Cost");
+        SetupColumn("Location");
+        SetupColumn(_itemToDisplay.Type == ItemType.CollectableExchange ? "Exchange Rate" : "Cost");
 
         if (_itemToDisplay.Type == ItemType.Achievement)
         {
-            ImGui.TableSetupColumn("Obtain Requirement");
+            SetupColumn("Obtain Requirement");
         }
 
         if (showRequirements)
         {
-            ImGui.TableSetupColumn("Requirement");
+            SetupColumn("Requirement");
         }
 
         ImGui.TableHeadersRow();
@@ -259,11 +352,11 @@ public class VendorResultsWindow : ThemedWindow
             string costStr;
             if (_itemToDisplay.Type == ItemType.CollectableExchange)
             {
-                costStr = npcInfo.Costs.Aggregate("", (current, cost) => current + $"{cost.Item2} will yield {cost.Item1}\n");
+                costStr = npcInfo.Costs.Aggregate("", (current, cost) => current + $"{cost.Name} will yield {cost.Amount}\n");
             }
             else
             {
-                costStr = npcInfo.Costs.Aggregate("", (current, cost) => current + $"{cost.Item2} x{cost.Item1}, ");
+                costStr = npcInfo.Costs.Aggregate("", (current, cost) => current + $"{cost.Name} x{cost.Amount}, ");
                 costStr = costStr.Length > 0 ? costStr[..^2] : "";
             }
 
@@ -271,6 +364,15 @@ public class VendorResultsWindow : ThemedWindow
         }
 
         ImGui.EndTable();
+
+        for (var i = 0; i < columnCount; i++)
+        {
+            // a column scrolled out of view draws nothing, so it keeps the width it had
+            if (_drawnWidths[i] >= 0f)
+            {
+                _columnWidths[i] = MathF.Max(_drawnWidths[i], _headerWidths[i]);
+            }
+        }
     }
 
     private void DrawTeleportSlot(NpcInfo npcInfo, NpcLocation location)
@@ -312,5 +414,6 @@ public class VendorResultsWindow : ThemedWindow
     public void SetItemToDisplay(ItemInfo item)
     {
         _itemToDisplay = item;
+        Array.Clear(_columnWidths);
     }
 }

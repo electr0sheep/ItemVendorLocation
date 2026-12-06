@@ -220,7 +220,7 @@ internal class Utilities
         switch (itemInfo.Type)
         {
             case ItemType.GilShop:
-                var costStr = itemInfo.NpcInfos[0].Costs[0].Item1.ToString();
+                var costStr = itemInfo.NpcInfos[0].Costs[0].Amount.ToString();
                 return $"Shop Selling Price: {costStr}";
             case ItemType.GcShop:
                 var npcInfos = itemInfo.NpcInfos;
@@ -229,14 +229,14 @@ internal class Utilities
                 // Prefer the player's own GC vendor
                 var info = npcInfos.FirstOrDefault(i => !otherGcVendorIds.Contains(i.Id)) ?? npcInfos.First();
 
-                costStr = $"{info.Costs[0].Item2} x{info.Costs[0].Item1}";
+                costStr = $"{info.Costs[0].Name} x{info.Costs[0].Amount}";
 
                 return $"Shop Selling Price: {costStr}";
             case ItemType.SpecialShop:
                 return "Shop Selling Price: Special Shop";
             case ItemType.FcShop:
                 info = itemInfo.NpcInfos.First();
-                costStr = $"FC Credits x{info.Costs[0].Item1}";
+                costStr = $"FC Credits x{info.Costs[0].Amount}";
                 return $"Shop Selling Price: {costStr}";
             case ItemType.CollectableExchange:
                 return $"Shop Selling Price: Collectables Exchange Reward";

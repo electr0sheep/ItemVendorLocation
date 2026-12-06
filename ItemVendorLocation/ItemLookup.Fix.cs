@@ -194,39 +194,39 @@ public partial class ItemLookup
                 return true;
             case 1016135: // Ardashir
 
-                List<Tuple<uint, string>>? GetCost(uint i)
+                List<Cost>? GetCost(uint i)
                 {
                     return i switch
                     {
                         3 => new()
                         {
-                            new(1, _items.GetRow(13575).Name.ExtractText()), new(1, _items.GetRow(13576).Name.ExtractText()),
+                            new(1, _items.GetRow(13575)), new(1, _items.GetRow(13576)),
                         },
                         5 => new()
                         {
-                            new(1, _items.GetRow(13577).Name.ExtractText()), new(1, _items.GetRow(13578).Name.ExtractText()), new(1, _items.GetRow(13579).Name.ExtractText()),
-                            new(1, _items.GetRow(13580).Name.ExtractText()),
+                            new(1, _items.GetRow(13577)), new(1, _items.GetRow(13578)), new(1, _items.GetRow(13579)),
+                            new(1, _items.GetRow(13580)),
                         },
                         6 => new()
                         {
-                            new(5, _items.GetRow(14899).Name.ExtractText()),
+                            new(5, _items.GetRow(14899)),
                         },
                         7 => new()
                         {
                             // The amounts are uncertain, so will use the maximum amount
-                            new(60, _items.GetRow(15840).Name.ExtractText()), new(60, _items.GetRow(15841).Name.ExtractText()),
+                            new(60, _items.GetRow(15840)), new(60, _items.GetRow(15841)),
                         },
                         8 => new()
                         {
-                            new(50, _items.GetRow(16064).Name.ExtractText()),
+                            new(50, _items.GetRow(16064)),
                         },
                         9 => new()
                         {
-                            new(1, _items.GetRow(16932).Name.ExtractText()),
+                            new(1, _items.GetRow(16932)),
                         },
                         10 => new()
                         {
-                            new(1, _items.GetRow(16934).Name.ExtractText()),
+                            new(1, _items.GetRow(16934)),
                         },
                         _ => null
                     };
@@ -251,7 +251,7 @@ public partial class ItemLookup
                     var questClassJobReward = _questClassJobRewards.GetSubrow(12, i);
                     AddQuestReward(questClassJobReward, npcBase, resident, new()
                     {
-                        new(4, _items.GetRow(30273).Name.ExtractText()),
+                        new(4, _items.GetRow(30273)),
                     });
                 }
 
@@ -265,7 +265,7 @@ public partial class ItemLookup
                     var questClassJobReward = _questClassJobRewards.GetSubrow(13, i);
                     AddQuestReward(questClassJobReward, npcBase, resident, new()
                     {
-                        new(4, _items.GetRow(30273).Name.ExtractText()),
+                        new(4, _items.GetRow(30273)),
                     });
                 }
 
@@ -278,9 +278,9 @@ public partial class ItemLookup
                     AddQuestReward(questClassJobReward, npcBase, resident);
                     AddQuestRewardCost(questClassJobReward, npcBase, new()
                     {
-                        new(20, _items.GetRow(31573).Name.ExtractText()),
-                        new(20, _items.GetRow(31574).Name.ExtractText()),
-                        new(20, _items.GetRow(31575).Name.ExtractText()),
+                        new(20, _items.GetRow(31573)),
+                        new(20, _items.GetRow(31574)),
+                        new(20, _items.GetRow(31575)),
                     });
 
                     // IL 500 #2
@@ -288,7 +288,7 @@ public partial class ItemLookup
                     AddQuestReward(questClassJobReward, npcBase, resident);
                     AddQuestRewardCost(questClassJobReward, npcBase, new()
                     {
-                        new(6, _items.GetRow(31576).Name.ExtractText())
+                        new(6, _items.GetRow(31576))
                     });
 
                     // IL 510
@@ -296,7 +296,7 @@ public partial class ItemLookup
                     AddQuestReward(questClassJobReward, npcBase, resident);
                     AddQuestRewardCost(questClassJobReward, npcBase, new()
                     {
-                        new(15, _items.GetRow(32956).Name.ExtractText())
+                        new(15, _items.GetRow(32956))
                     });
 
                     // IL 515
@@ -304,7 +304,7 @@ public partial class ItemLookup
                     AddQuestReward(questClassJobReward, npcBase, resident);
                     AddQuestRewardCost(questClassJobReward, npcBase, new()
                     {
-                        new(15, _items.GetRow(32959).Name.ExtractText())
+                        new(15, _items.GetRow(32959))
                     });
 
                     // IL 535
@@ -312,7 +312,7 @@ public partial class ItemLookup
                     AddQuestReward(questClassJobReward, npcBase, resident);
                     AddQuestRewardCost(questClassJobReward, npcBase, new()
                     {
-                        new(15, _items.GetRow(33767).Name.ExtractText())
+                        new(15, _items.GetRow(33767))
                     });
                 }
 

@@ -41,6 +41,7 @@ public class SettingsWindow : ThemedWindow
 #endif
         DrawResults();
         DrawHighlighting();
+        DrawContextMenu();
         DrawChat();
         DrawAppearance();
     }
@@ -196,6 +197,21 @@ frame, and I'm not willing to add another loop per frame for this use case which
         if (selectedShopHighlightColor != Service.Configuration.ShopHighlightColor)
         {
             Service.Configuration.ShopHighlightColor = selectedShopHighlightColor;
+            Service.Configuration.Save();
+        }
+    }
+
+    private static void DrawContextMenu()
+    {
+        using var card = Widgets.Card("contextmenu");
+        Widgets.Heading(FontAwesomeIcon.Bars, "Context Menu");
+
+        var showContextMenuItem = Service.Configuration.ShowContextMenuItem;
+        if (ToggleSetting("Show Vendor Location Entry", ref showContextMenuItem, @"If enabled, will add a 'Vendor location' entry to the context menu of items sold by vendors.
+
+Searching with /pvendor works either way."))
+        {
+            Service.Configuration.ShowContextMenuItem = showContextMenuItem;
             Service.Configuration.Save();
         }
     }

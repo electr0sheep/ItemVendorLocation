@@ -22,6 +22,7 @@ internal class Utilities
         "ColorantColoring",
         "ContentsInfoDetail",
         "DailyQuestSupply",
+        "FreeCompanyChest",
         "FreeCompanyCreditShop",
         "GrandCompanyExchange",
         "HousingCatalogPreview",

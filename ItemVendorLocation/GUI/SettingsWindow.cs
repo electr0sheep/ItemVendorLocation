@@ -143,6 +143,15 @@ Max allowable is 50.", controlWidth);
             Service.Configuration.ShowShopName = showShopName;
             Service.Configuration.Save();
         }
+
+        var showTeleportButton = Service.Configuration.ShowTeleportButton;
+        if (ToggleSetting("Show Teleport Button", ref showTeleportButton, @"If enabled, will show a teleport button next to vendor locations, and a Teleport link in chat results.
+
+Clicking it flags the vendor on your map and teleports you to the nearest aetheryte you are attuned to."))
+        {
+            Service.Configuration.ShowTeleportButton = showTeleportButton;
+            Service.Configuration.Save();
+        }
     }
 
     private static void DrawHighlighting()

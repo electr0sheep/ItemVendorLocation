@@ -4,6 +4,8 @@ using Dalamud.Interface.Windowing;
 using ItemVendorLocation.Models;
 using System.Numerics;
 using Dalamud.Interface;
+using Dalamud.Interface.Components;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Bindings.ImGui;
 
@@ -11,7 +13,10 @@ namespace ItemVendorLocation.GUI;
 
 public class VendorResultsWindow : ThemedWindow
 {
+    private const FontAwesomeIcon TeleportIcon = FontAwesomeIcon.LocationArrow;
+
     private ItemInfo _itemToDisplay;
+    private bool _showTeleportSlot;
 
     public VendorResultsWindow() : base("Item Vendor Location")
     {
@@ -50,6 +55,7 @@ public class VendorResultsWindow : ThemedWindow
             _ = ImGui.TableNextColumn();
         }
 
+        DrawTeleportSlot(npcInfo, location);
         if (location != null)
         {
             if (location.TerritoryType == 282)
@@ -196,6 +202,8 @@ public class VendorResultsWindow : ThemedWindow
 
         ImGui.TableHeadersRow();
 
+        _showTeleportSlot = Service.Configuration.ShowTeleportButton
+            && _itemToDisplay.NpcInfos.Any(npc => npc.Location != null && Service.Teleporter.FindNearestAetheryte(npc.Location) != null);
         foreach (var npcInfo in _itemToDisplay.NpcInfos)
         {
             string costStr;
@@ -213,6 +221,42 @@ public class VendorResultsWindow : ThemedWindow
         }
 
         ImGui.EndTable();
+    }
+
+    private void DrawTeleportSlot(NpcInfo npcInfo, NpcLocation location)
+    {
+        if (!_showTeleportSlot)
+        {
+            return;
+        }
+
+        if (location != null && Service.Teleporter.FindNearestAetheryte(location) is { } aetheryte)
+        {
+            if (ImGuiComponents.IconButton($"teleport{npcInfo.Id}", TeleportIcon))
+            {
+                Service.HighlightObject.SetNpcInfo([npcInfo]);
+                Service.Teleporter.TeleportNear(location);
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip($"Teleport to {aetheryte.PlaceName.Value.Name.ExtractText()}");
+            }
+        }
+        else
+        {
+            ImGui.Dummy(new Vector2(TeleportButtonWidth(), ImGui.GetFrameHeight()));
+        }
+
+        ImGui.SameLine();
+    }
+
+    private static float TeleportButtonWidth()
+    {
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            return ImGui.CalcTextSize(TeleportIcon.ToIconString()).X + (ImGui.GetStyle().FramePadding.X * 2f);
+        }
     }
 
     public void SetItemToDisplay(ItemInfo item)

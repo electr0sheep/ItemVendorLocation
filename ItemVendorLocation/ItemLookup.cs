@@ -49,6 +49,8 @@ public partial class ItemLookup
 
     private readonly Dictionary<uint, ItemInfo> _itemDataMap = new();
     private readonly Dictionary<uint, NpcLocation> _npcLocations = new();
+    // Npcs the Level sheet lists in territories split over several maps (floors, subdivisions)
+    private readonly Dictionary<uint, List<Level>> _subMapNpcs = new();
 
     private readonly EventHandlerType[] _eventHandlerTypes;
 
@@ -442,18 +444,45 @@ public partial class ItemLookup
                 }
 
 
-                var mapId = resident.Value.Map;
-                try
-                {
-                    var map = _maps.First(i => i.TerritoryType.RowId == sTerritoryType.RowId && i.MapIndex == mapId);
-                    _npcLocations.Add(npcRowId, new(instanceObject.Transform.Translation.X, instanceObject.Transform.Translation.Z, sTerritoryType, map.RowId));
-                }
-                catch (InvalidOperationException)
-                {
-                    _npcLocations.Add(npcRowId, new(instanceObject.Transform.Translation.X, instanceObject.Transform.Translation.Z, sTerritoryType));
-                }
+                var position = instanceObject.Transform.Translation;
+                _npcLocations.Add(npcRowId, new(position.X, position.Z, sTerritoryType, FindSubMap(sTerritoryType.RowId, position.X, position.Y, position.Z)));
             }
         }
+    }
+
+    private void BuildSubMapNpcs()
+    {
+        var territories = _maps.Where(map => map.MapIndex > 0)
+                               .GroupBy(map => map.TerritoryType.RowId)
+                               .Where(maps => maps.Count() > 1)
+                               .Select(maps => maps.Key)
+                               .ToHashSet();
+
+        foreach (var level in Service.DataManager.GetExcelSheet<Level>().Where(i => i.Type == 8 && territories.Contains(i.Territory.RowId)))
+        {
+            if (level.Map.ValueNullable?.TerritoryType.RowId != level.Territory.RowId)
+            {
+                continue;
+            }
+
+            if (!_subMapNpcs.TryGetValue(level.Territory.RowId, out var npcs))
+            {
+                _subMapNpcs[level.Territory.RowId] = npcs = new();
+            }
+
+            npcs.Add(level);
+        }
+    }
+
+    // An npc is on the same map as the closest npc the Level sheet lists
+    private uint? FindSubMap(uint territoryId, float x, float y, float z)
+    {
+        if (!_subMapNpcs.TryGetValue(territoryId, out var npcs))
+        {
+            return null;
+        }
+
+        return npcs.MinBy(npc => MathF.Pow(npc.X - x, 2) + MathF.Pow(npc.Y - y, 2) + MathF.Pow(npc.Z - z, 2)).Map.RowId;
     }
 
     // https://github.com/ufx/GarlandTools/blob/3b3475bca6f95c800d2454f2c09a3f1eea0a8e4e/Garland.Data/Modules/Territories.cs
@@ -463,6 +492,8 @@ public partial class ItemLookup
     private void BuildNpcLocation()
 #endif
     {
+        BuildSubMapNpcs();
+
         HashSet<uint> addedAetheryte = new();
         var aetheryteSheet = Service.DataManager.GetExcelSheet<Aetheryte>();
         foreach (var territory in aetheryteSheet!.Where(i => i.Territory.IsValid && i.Territory.RowId != 1).Select(i => i.Territory.Value))
@@ -520,7 +551,7 @@ public partial class ItemLookup
                 continue;
             }
 
-            _npcLocations.Add(level.Object.RowId, new(level.X, level.Z, level.Territory.Value));
+            _npcLocations.Add(level.Object.RowId, new(level.X, level.Z, level.Territory.Value, FindSubMap(level.Territory.RowId, level.X, level.Y, level.Z)));
         }
 
         // housing vendors

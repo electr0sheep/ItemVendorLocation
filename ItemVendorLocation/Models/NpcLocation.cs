@@ -15,8 +15,10 @@ namespace ItemVendorLocation.Models
 
         public TerritoryType TerritoryExcel { get; set; }
 
-        public float MapX => ToMapCoordinate(X, TerritoryExcel.Map.Value.SizeFactor, TerritoryExcel.Map.Value.OffsetX);
-        public float MapY => ToMapCoordinate(Y, TerritoryExcel.Map.Value.SizeFactor, TerritoryExcel.Map.Value.OffsetY);
+        private Map MapExcel => Service.DataManager.GetExcelSheet<Map>().GetRow(MapId);
+
+        public float MapX => ToMapCoordinate(X, MapExcel.SizeFactor, MapExcel.OffsetX);
+        public float MapY => ToMapCoordinate(Y, MapExcel.SizeFactor, MapExcel.OffsetY);
         public float X { get; }
         public float Y { get; }
         public uint TerritoryType => TerritoryExcel.RowId;

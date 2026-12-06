@@ -342,7 +342,6 @@ public class EntryPoint : IDalamudPlugin
         Service.VendorResultsUi.Collapsed = false;
         Service.VendorResultsUi.CollapsedCondition = ImGuiCond.Once;
         Service.HighlightObject.SetNpcInfo([.. item.NpcInfos]);
-        Service.HighlightMenus.SetNpcInfo([.. item.NpcInfos]);
         Service.HighlightMenus.SetItemInfo(item);
     }
 
@@ -377,7 +376,6 @@ public class EntryPoint : IDalamudPlugin
 
         Utilities.OutputChatLine(sb.BuiltString);
         Service.HighlightObject.SetNpcInfo([.. item.NpcInfos]);
-        Service.HighlightMenus.SetNpcInfo([.. item.NpcInfos]);
         Service.HighlightMenus.SetItemInfo(item);
 
         if (vendor.Requirements != null)

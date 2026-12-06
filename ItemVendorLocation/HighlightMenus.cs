@@ -1,6 +1,7 @@
 ﻿using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
@@ -18,6 +19,8 @@ internal class HighlightMenus : IDisposable
 {
     private NpcInfo[] _npcInfo = [];
     private ItemInfo? _itemInfo = null;
+    // The npc being talked to, when it sells the item
+    private NpcInfo? _vendor = null;
 
     // Text nodes we recolored, with the color they had before and the one we gave them
     private readonly Dictionary<nint, (uint Original, uint Highlight)> _highlightedText = new();
@@ -29,7 +32,8 @@ internal class HighlightMenus : IDisposable
 
     private unsafe void Framework_OnUpdate(IFramework framework)
     {
-        if (!Service.Configuration.HighlightMenuSelections || _npcInfo == null || _npcInfo.Length == 0)
+        _vendor = Service.Configuration.HighlightMenuSelections ? GetTargetedVendor() : null;
+        if (_vendor == null)
         {
             if (_highlightedText.Count > 0)
             {
@@ -46,6 +50,35 @@ internal class HighlightMenus : IDisposable
         HighlightShopExchangeCurrencyAddon();
         HighlightShopExchangeItemAddon();
         HighlightCollectablesShopAddon();
+    }
+
+    private unsafe NpcInfo? GetTargetedVendor()
+    {
+        if (_npcInfo.Length == 0)
+        {
+            return null;
+        }
+
+        var target = TargetSystem.Instance()->GetHardTarget();
+        if (target == null)
+        {
+            return null;
+        }
+
+        foreach (var npcInfo in _npcInfo)
+        {
+            if (npcInfo.Id == target->BaseId)
+            {
+                return npcInfo;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsVendorShop(string name)
+    {
+        return _vendor?.ShopName != null && _vendor.ShopName.Split("\n").Contains(name);
     }
 
     private unsafe void HighlightShopAddon()
@@ -144,7 +177,7 @@ internal class HighlightMenus : IDisposable
             }
             try
             {
-                if (_npcInfo.Any(n => n.ShopName == null ? false : n.ShopName.Split("\n").Any(s => string.Equals(s, text->NodeText.ToString()))))
+                if (IsVendorShop(text->NodeText.ToString()))
                 {
                     text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
                     return;
@@ -189,7 +222,7 @@ internal class HighlightMenus : IDisposable
             }
             try
             {
-                if (_npcInfo.Any(n => n.ShopName == null ? false : n.ShopName.Split("\n").Any(s => string.Equals(s, ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText()))))
+                if (IsVendorShop(((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText()))
                 {
                     text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
                     return;
@@ -270,7 +303,7 @@ internal class HighlightMenus : IDisposable
                 continue;
             }
             var textValue = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            _ = SetHighlighted(text, highlight && _npcInfo.Any(n => n.ShopName != null && n.ShopName.Split("\n").Any(s => string.Equals(s, textValue))));
+            _ = SetHighlighted(text, highlight && IsVendorShop(textValue));
         }
     }
 
@@ -434,7 +467,12 @@ internal class HighlightMenus : IDisposable
 
         try
         {
-            var shop = _npcInfo.First(n => n.ShopName.Contains("Oddly Specific Materials Exchange"));
+            var shop = _vendor;
+            if (shop?.ShopName?.Contains("Oddly Specific Materials Exchange") != true)
+            {
+                return;
+            }
+
             var shopType = shop.ShopName.Split("\n")[1].Split("Oddly Specific Materials Exchange (")[1].Split(")")[0];
             var index = Enum.GetValues<CollectablesShopIconIndex>()[Enum.GetNames<CollectablesShopIconIndex>().ToList().FindIndex(e => e == shopType)];
             var itemCost = shop.Costs[0].Item2.Split(" min ")[0];
@@ -529,14 +567,12 @@ internal class HighlightMenus : IDisposable
         //}
     }
 
-    public void SetNpcInfo(NpcInfo[] npcInfos)
-    {
-        _npcInfo = npcInfos;
-    }
-
     public void SetItemInfo(ItemInfo item)
     {
         _itemInfo = item;
+        // Every vendor of the item, the results filters drop npcs that share a name and location
+        var vendors = Service.Plugin.ItemLookup.GetItemInfo(item.Id)?.NpcInfos ?? item.NpcInfos;
+        _npcInfo = vendors?.ToArray() ?? [];
     }
 
     public void ClearAllInfo()

@@ -22,6 +22,8 @@ internal unsafe class HighlightMenus : IDisposable
     // The game's row highlight is mostly see-through already, tab and button backgrounds are solid
     private const byte RowOpacity = 255;
     private const byte ButtonOpacity = 110;
+    // The Shop window's values hold one item id per list entry, starting here
+    private const int ShopItemIdValues = 441;
     private const string OddlySpecificExchange = "Oddly Specific Materials Exchange (";
 
     private static readonly string[] AddonNames =
@@ -161,50 +163,29 @@ internal unsafe class HighlightMenus : IDisposable
             return;
         }
 
-        // The list reuses its rows while scrolling, so several entries can point at the same row
-        var searchedItem = FindShopItem(itemList);
+        // The list reuses its rows while scrolling, so each row is asked which entry it shows
         for (var index = 0; index < itemList->ListLength; index++)
         {
             var row = itemList->ItemRendererList[index].AtkComponentListItemRenderer;
-            SetRowHighlighted(row, [3], searchedItem != null && row == searchedItem, refreshText: true);
+            SetRowHighlighted(row, [3], IsSearchedShopItem(addon, row), refreshText: true);
         }
     }
 
-    private AtkComponentListItemRenderer* FindShopItem(AtkComponentList* itemList)
+    // Names in the list can be cut off, the item ids in the window's values cannot
+    private bool IsSearchedShopItem(AtkUnitBase* addon, AtkComponentListItemRenderer* row)
     {
-        var name = _vendor == null ? null : _itemInfo?.Name;
-        if (name == null)
+        if (_vendor == null || _itemInfo == null || row == null)
         {
-            return null;
+            return false;
         }
 
-        AtkComponentListItemRenderer* partialMatch = null;
-        for (var index = 0; index < itemList->ListLength; index++)
+        var valueIndex = ShopItemIdValues + row->ListItemIndex;
+        if (row->ListItemIndex < 0 || valueIndex >= addon->AtkValuesCount)
         {
-            var row = itemList->ItemRendererList[index].AtkComponentListItemRenderer;
-            var itemName = GetText(row, [3]);
-            if (itemName == null)
-            {
-                continue;
-            }
-
-            // I use a partial matching because I guess item names can be concatenated. I don't think what I came up with
-            // is foolproof, but it's good enough for now. I'm trying to figure out if I can use the agent for exact name
-            // matches, but what I'm seeing doesn't quite match up with what I see in CS. So until I figure that out, I'm
-            // going with this.
-            if (itemName == name)
-            {
-                // if we ever find an exact match, that must be it
-                return row;
-            }
-
-            if (itemName.EndsWith("...") && name.StartsWith(itemName.TrimEnd('.')))
-            {
-                partialMatch = row;
-            }
+            return false;
         }
 
-        return partialMatch;
+        return addon->AtkValues[valueIndex].UInt == _itemInfo.Id;
     }
 
     private void HighlightSelectStringAddon(string name)

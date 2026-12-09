@@ -144,6 +144,15 @@ Max allowable is 50.", controlWidth);
             Service.Configuration.Save();
         }
 
+        var excludeIrregularTomestoneVendors = Service.Configuration.ExcludeIrregularTomestoneVendors;
+        if (ToggleSetting("Exclude Irregular Tomestone Vendors", ref excludeIrregularTomestoneVendors, @"If enabled, will leave out the itinerant moogles, who trade for Irregular Tomestones (Moogle Treasure Trove).
+
+Items only they sell will no longer be treated as sold by a vendor."))
+        {
+            Service.Configuration.ExcludeIrregularTomestoneVendors = excludeIrregularTomestoneVendors;
+            Service.Configuration.Save();
+        }
+
         var showShopName = Service.Configuration.ShowShopName;
         if (ToggleSetting("Show Shop Info", ref showShopName, @"If enabled, will show shop name info e.g. 'Purchase Disciple of Magic Gear - Purchase Gear (Lv. 20-29)'"))
         {

@@ -47,7 +47,13 @@ public partial class ItemLookup
     private readonly List<Item> _gcSeal;
     private readonly Addon _fccName;
 
+    // CustomTalk the itinerant moogles open their Irregular Tomestone Exchange with
+    private const uint IrregularTomestoneExchange = 721462;
+
     private readonly Dictionary<uint, ItemInfo> _itemDataMap = new();
+    private readonly HashSet<uint> _irregularTomestoneVendors = new();
+    // The same items without the irregular tomestone vendors, items only they sell are left out
+    private readonly Dictionary<uint, ItemInfo> _regularItemDataMap = new();
     private readonly Dictionary<uint, NpcLocation> _npcLocations = new();
     // Npcs the Level sheet lists in territories split over several maps (floors, subdivisions)
     private readonly Dictionary<uint, List<Level>> _subMapNpcs = new();
@@ -97,6 +103,7 @@ public partial class ItemLookup
         BuildVendors();
         AddAchievementItem();
         BuildNpcItems();
+        BuildRegularItemDataMap();
 #if DEBUG
         Dictionary<string, uint> noLocationNpcs = new();
         foreach (var items in _itemDataMap)
@@ -144,6 +151,7 @@ public partial class ItemLookup
         }
 
         BuildVendorInfo(npcBase.Value);
+        BuildRegularItemDataMap();
     }
 #endif
 
@@ -254,6 +262,11 @@ public partial class ItemLookup
                 if (!customTalk.HasValue)
                 {
                     break;
+                }
+
+                if (npcData == IrregularTomestoneExchange)
+                {
+                    _ = _irregularTomestoneVendors.Add(npcBase.RowId);
                 }
 
                 var scriptArgs = customTalk.Value.Script.Select(x => x.ScriptArg).ToArray();
@@ -589,9 +602,11 @@ public partial class ItemLookup
         return Service.DataManager.GetFile<LgbFile>(lgbFileName);
     }
 
+    private Dictionary<uint, ItemInfo> ItemDataMap => Service.Configuration.ExcludeIrregularTomestoneVendors ? _regularItemDataMap : _itemDataMap;
+
     public ItemInfo? GetItemInfo(uint itemId)
     {
-        return _itemDataMap.TryGetValue(itemId, out var itemInfo) ? itemInfo : null;
+        return ItemDataMap.TryGetValue(itemId, out var itemInfo) ? itemInfo : null;
     }
 
     public NpcLocation? GetNpcLocation(uint npcId)
@@ -601,6 +616,11 @@ public partial class ItemLookup
 
     public List<uint>? GetNpcItems(uint npcId)
     {
+        if (Service.Configuration.ExcludeIrregularTomestoneVendors && _irregularTomestoneVendors.Contains(npcId))
+        {
+            return null;
+        }
+
         return _npcItems.TryGetValue(npcId, out var items) ? items : null;
     }
 
@@ -620,9 +640,22 @@ public partial class ItemLookup
         }
     }
 
+    private void BuildRegularItemDataMap()
+    {
+        _regularItemDataMap.Clear();
+        foreach (var (itemId, itemInfo) in _itemDataMap)
+        {
+            var regular = itemInfo.WithoutVendors(_irregularTomestoneVendors);
+            if (regular != null)
+            {
+                _regularItemDataMap.Add(itemId, regular);
+            }
+        }
+    }
+
     public Dictionary<uint, ItemInfo> GetItems()
     {
-        return _itemDataMap;
+        return ItemDataMap;
     }
 
     // https://discord.com/channels/581875019861328007/653504487352303619/860865002721247261

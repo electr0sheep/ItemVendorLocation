@@ -17,6 +17,7 @@ public class PluginConfiguration : IPluginConfiguration
     public bool FilterGCResults { get; set; } = false;
     public bool FilterNPCsWithNoLocation { get; set; } = false;
     public bool FilterDuplicates { get; set; } = true;
+    public bool ExcludeIrregularTomestoneVendors { get; set; } = false;
     public bool ShowShopName { get; set; } = false;
     public bool ShowTeleportButton { get; set; } = true;
     public bool ShowContextMenuItem { get; set; } = true;

@@ -118,6 +118,33 @@ internal unsafe class HighlightMenus : IDisposable
         return addon != null && addon->IsReady ? addon : null;
     }
 
+    // A cast to the wrong kind of component reads another struct's memory, so the kind is checked first
+    private static AtkComponentList* AsList(AtkComponentBase* component)
+    {
+        // A tree list is a list with more on top
+        var isList = component != null && component->GetComponentType() is ComponentType.List or ComponentType.TreeList;
+        return isList ? (AtkComponentList*)component : null;
+    }
+
+    private static AtkComponentTreeList* AsTreeList(AtkComponentBase* component)
+    {
+        var isTreeList = component != null && component->GetComponentType() == ComponentType.TreeList;
+        return isTreeList ? (AtkComponentTreeList*)component : null;
+    }
+
+    private static AtkComponentDropDownList* AsDropDownList(AtkComponentBase* component)
+    {
+        var isDropDownList = component != null && component->GetComponentType() == ComponentType.DropDownList;
+        return isDropDownList ? (AtkComponentDropDownList*)component : null;
+    }
+
+    private static AtkComponentButton* AsButton(AtkComponentBase* component)
+    {
+        // Check boxes, radio buttons and tabs are buttons with more on top
+        var isButton = component != null && component->GetComponentType() is ComponentType.Button or ComponentType.CheckBox or ComponentType.RadioButton or ComponentType.Tab;
+        return isButton ? (AtkComponentButton*)component : null;
+    }
+
     // The first of the given text nodes that the row has
     private static AtkTextNode* GetTextNode(AtkComponentListItemRenderer* row, ReadOnlySpan<uint> textNodeIds)
     {
@@ -157,7 +184,7 @@ internal unsafe class HighlightMenus : IDisposable
             return;
         }
 
-        var itemList = (AtkComponentList*)addon->GetComponentByNodeId(16);
+        var itemList = AsList(addon->GetComponentByNodeId(16));
         if (itemList == null || itemList->ItemRendererList == null)
         {
             return;
@@ -196,7 +223,7 @@ internal unsafe class HighlightMenus : IDisposable
             return;
         }
 
-        HighlightShopNames(addon->GetComponentListById(3), 2);
+        HighlightShopNames(AsList(addon->GetComponentByNodeId(3)), 2);
     }
 
     private void HighlightInclusionShopAddon()
@@ -207,8 +234,8 @@ internal unsafe class HighlightMenus : IDisposable
             return;
         }
 
-        var category = (AtkComponentDropDownList*)addon->GetComponentByNodeId(7);
-        var subcategory = (AtkComponentDropDownList*)addon->GetComponentByNodeId(9);
+        var category = AsDropDownList(addon->GetComponentByNodeId(7));
+        var subcategory = AsDropDownList(addon->GetComponentByNodeId(9));
         if (category == null || subcategory == null)
         {
             return;
@@ -216,7 +243,7 @@ internal unsafe class HighlightMenus : IDisposable
 
         HighlightShopNames(category->List, 4);
         HighlightShopNames(subcategory->List, 4);
-        HighlightItems((AtkComponentTreeList*)addon->GetComponentByNodeId(19), [5]);
+        HighlightItems(AsTreeList(addon->GetComponentByNodeId(19)), [5]);
     }
 
     private void HighlightShopExchangeCurrencyAddon()
@@ -232,14 +259,14 @@ internal unsafe class HighlightMenus : IDisposable
         AtkResNode* tab = tabs == null ? null : tabs->ChildNode;
         for (var category = 4u; category >= 1 && tab != null; category--)
         {
-            SetButtonHighlighted(tab->GetAsAtkComponentRadioButton(), _vendor != null && _itemInfo?.SpecialShopCategory == category, hasLabel: true);
+            SetButtonHighlighted((AtkComponentButton*)tab->GetAsAtkComponentRadioButton(), _vendor != null && _itemInfo?.SpecialShopCategory == category, hasLabel: true);
             tab = tab->PrevSiblingNode;
         }
 
-        var itemList = (AtkComponentTreeList*)addon->GetComponentByNodeId(19);
+        var itemList = AsTreeList(addon->GetComponentByNodeId(19));
         if (itemList == null)
         {
-            itemList = (AtkComponentTreeList*)addon->GetComponentByNodeId(20);
+            itemList = AsTreeList(addon->GetComponentByNodeId(20));
         }
 
         HighlightItems(itemList, [3, 8]);
@@ -253,7 +280,7 @@ internal unsafe class HighlightMenus : IDisposable
             return;
         }
 
-        HighlightItems((AtkComponentTreeList*)addon->GetComponentByNodeId(20), [7]);
+        HighlightItems(AsTreeList(addon->GetComponentByNodeId(20)), [7]);
     }
 
     private void HighlightCollectablesShopAddon()
@@ -267,10 +294,10 @@ internal unsafe class HighlightMenus : IDisposable
         var hasTarget = TryGetCollectablesTarget(out var jobButtonId, out var turnIn);
         for (var buttonId = (uint)CollectablesShopIconIndex.Carpentry; buttonId <= (uint)CollectablesShopIconIndex.Fisher; buttonId++)
         {
-            SetButtonHighlighted((AtkComponentRadioButton*)addon->GetComponentByNodeId(buttonId), hasTarget && buttonId == jobButtonId, hasLabel: false);
+            SetButtonHighlighted(AsButton(addon->GetComponentByNodeId(buttonId)), hasTarget && buttonId == jobButtonId, hasLabel: false);
         }
 
-        var itemList = (AtkComponentTreeList*)addon->GetComponentByNodeId(28);
+        var itemList = AsTreeList(addon->GetComponentByNodeId(28));
         if (itemList == null)
         {
             return;
@@ -358,7 +385,7 @@ internal unsafe class HighlightMenus : IDisposable
     }
 
     // As text, a tab gets its label colored and a job button, which has none, its background
-    private void SetButtonHighlighted(AtkComponentRadioButton* button, bool highlighted, bool hasLabel)
+    private void SetButtonHighlighted(AtkComponentButton* button, bool highlighted, bool hasLabel)
     {
         if (button == null)
         {

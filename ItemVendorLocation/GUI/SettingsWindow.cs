@@ -20,6 +20,9 @@ public class SettingsWindow : ThemedWindow
     // In the order of the ThemeMode values
     private static readonly string[] ThemeModeNames = ["System Default", "Light", "Dark"];
 
+    // In the order of the MenuHighlightStyle values
+    private static readonly string[] MenuHighlightStyleNames = ["Row", "Text Color"];
+
     // UIColor rows by id, and the first row of each distinct colour for the picker.
     private Dictionary<uint, uint>? _uiColors;
     private List<(uint RowId, uint Rgba)>? _chatColorChoices;
@@ -182,12 +185,7 @@ Clicking it flags the vendor on your map and teleports you to the nearest aether
         }
 
         var highlightMenuSelections = Service.Configuration.HighlightMenuSelections;
-        if (ToggleSetting("Highlight menu selections", ref highlightMenuSelections, @"If enabled, will highlight menu selections so items are easier to find.
-
-NOTE: If you search for another item that is sold by a vendor whose menu you already have open, this
-will cause both the previous item and the new item to be highlighted. I could fix this, but the only way I
-know how is to redraw every non-highlighted item with the original color. The highlighting occurs every
-frame, and I'm not willing to add another loop per frame for this use case which I think is stupid."))
+        if (ToggleSetting("Highlight menu selections", ref highlightMenuSelections, @"If enabled, will highlight menu selections so items are easier to find."))
         {
             Service.Configuration.HighlightMenuSelections = highlightMenuSelections;
             Service.Configuration.Save();
@@ -200,6 +198,19 @@ frame, and I'm not willing to add another loop per frame for this use case which
         if (selectedShopHighlightColor != Service.Configuration.ShopHighlightColor)
         {
             Service.Configuration.ShopHighlightColor = selectedShopHighlightColor;
+            Service.Configuration.Save();
+        }
+
+        var menuHighlightStyles = Enum.GetValues<MenuHighlightStyle>();
+        var selectedMenuHighlightStyle = Array.IndexOf(menuHighlightStyles, Service.Configuration.MenuHighlightStyle);
+        Widgets.SettingLabel("Menu Highlight Style", @"How menu selections are highlighted.
+
+Row colors the whole row, like the game does when you hover over it.
+
+Text Color colors the text instead.", Theme.Px(150f));
+        if (ImGui.Combo("##MenuHighlightStyle", ref selectedMenuHighlightStyle, MenuHighlightStyleNames, MenuHighlightStyleNames.Length))
+        {
+            Service.Configuration.MenuHighlightStyle = menuHighlightStyles[selectedMenuHighlightStyle];
             Service.Configuration.Save();
         }
     }

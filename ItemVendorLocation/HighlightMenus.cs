@@ -1,58 +1,82 @@
-﻿using Dalamud.Game.Text.SeStringHandling;
+﻿using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
+using Dalamud.Utility.Numerics;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Graphics;
+using FFXIVClientStructs.FFXIV.Client.System.Memory;
 using FFXIVClientStructs.FFXIV.Client.UI;
-using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using ItemVendorLocation.Models;
-using Lumina.Excel.Sheets;
-using Lumina.Text.Expressions;
 using Lumina.Text.ReadOnly;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using static System.Net.Mime.MediaTypeNames;
 
 namespace ItemVendorLocation;
-internal class HighlightMenus : IDisposable
+internal unsafe class HighlightMenus : IDisposable
 {
+    // Any id the game and other plugins do not use
+    private const uint HighlightNodeId = 0x49564C48;
+    // The game's row highlight is mostly see-through already, tab and button backgrounds are solid
+    private const byte RowOpacity = 255;
+    private const byte ButtonOpacity = 110;
+    private const string OddlySpecificExchange = "Oddly Specific Materials Exchange (";
+
+    private static readonly string[] AddonNames =
+    [
+        "Shop",
+        "SelectIconString",
+        "SelectString",
+        "InclusionShop",
+        "ShopExchangeCurrency",
+        "ShopExchangeItem",
+        "CollectablesShop",
+    ];
+
     private NpcInfo[] _npcInfo = [];
     private ItemInfo? _itemInfo = null;
     // The npc being talked to, when it sells the item
     private NpcInfo? _vendor = null;
-
-    // Text nodes we recolored, with the color they had before and the one we gave them
-    private readonly Dictionary<nint, (uint Original, uint Highlight)> _highlightedText = new();
+    private bool _useRows = true;
+    private bool _highlightsShown = false;
+    private bool _nodesRejected = false;
+    private readonly HashSet<string> _addonsWithoutBackground = [];
+    // Colors we changed, by their address: the window they are in, what they were and what we set
+    private readonly Dictionary<nint, (nint Addon, uint Original, uint Highlight)> _recolored = [];
 
     public HighlightMenus()
     {
         Service.Framework.Update += Framework_OnUpdate;
+        Service.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, AddonNames, OnAddonPreFinalize);
     }
 
-    private unsafe void Framework_OnUpdate(IFramework framework)
+    private void Framework_OnUpdate(IFramework framework)
     {
         _vendor = Service.Configuration.HighlightMenuSelections ? GetTargetedVendor() : null;
-        if (_vendor == null)
+        // Without a vendor, one more pass hides what is still shown
+        if (_vendor != null || _highlightsShown)
         {
-            if (_highlightedText.Count > 0)
-            {
-                HighlightInclusionShopAddon(false);
-            }
-
-            return;
+            UpdateHighlights();
         }
+    }
 
+    private void UpdateHighlights()
+    {
+        // The text color also stands in when the game does not take our nodes
+        _useRows = Service.Configuration.MenuHighlightStyle == MenuHighlightStyle.Row && !_nodesRejected;
+        _highlightsShown = false;
         HighlightShopAddon();
-        HighlightSelectIconStringAddon();
-        HighlightSelectStringAddon();
-        HighlightInclusionShopAddon(true);
+        HighlightSelectStringAddon("SelectIconString");
+        HighlightSelectStringAddon("SelectString");
+        HighlightInclusionShopAddon();
         HighlightShopExchangeCurrencyAddon();
         HighlightShopExchangeItemAddon();
         HighlightCollectablesShopAddon();
     }
 
-    private unsafe NpcInfo? GetTargetedVendor()
+    private NpcInfo? GetTargetedVendor()
     {
         if (_npcInfo.Length == 0)
         {
@@ -76,311 +100,264 @@ internal class HighlightMenus : IDisposable
         return null;
     }
 
-    private bool IsVendorShop(string name)
+    private bool IsVendorShop(string? name)
     {
-        return _vendor?.ShopName != null && _vendor.ShopName.Split("\n").Contains(name);
+        return name != null && _vendor?.ShopName != null && _vendor.ShopName.Split("\n").Contains(name);
     }
 
-    private unsafe void HighlightShopAddon()
+    private bool IsSearchedItem(string? name)
     {
-        if (_itemInfo == null)
+        return _vendor != null && name != null && name == _itemInfo?.Name;
+    }
+
+    private static AtkUnitBase* GetAddon(string name)
+    {
+        var addon = Service.GameGui.GetAddonByName<AtkUnitBase>(name);
+        return addon != null && addon->IsReady ? addon : null;
+    }
+
+    // The first of the given text nodes that the row has
+    private static AtkTextNode* GetTextNode(AtkComponentListItemRenderer* row, ReadOnlySpan<uint> textNodeIds)
+    {
+        if (row == null)
+        {
+            return null;
+        }
+
+        foreach (var textNodeId in textNodeIds)
+        {
+            var text = row->GetTextNodeById(textNodeId);
+            if (text != null)
+            {
+                return text;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? GetText(AtkComponentListItemRenderer* row, ReadOnlySpan<uint> textNodeIds)
+    {
+        var text = GetTextNode(row, textNodeIds);
+        return text == null ? null : GetText(text);
+    }
+
+    private static string GetText(AtkTextNode* text)
+    {
+        return ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
+    }
+
+    private void HighlightShopAddon()
+    {
+        var addon = GetAddon("Shop");
+        if (addon == null)
         {
             return;
         }
-        var shopAddonPtr = Service.GameGui.GetAddonByName("Shop");
-        if (shopAddonPtr == nint.Zero)
+
+        var itemList = (AtkComponentList*)addon->GetComponentByNodeId(16);
+        if (itemList == null || itemList->ItemRendererList == null)
         {
             return;
         }
 
-
-        var shopAddon = (AtkUnitBase*)shopAddonPtr.Address;
-
-        var itemList = (AtkComponentList*)shopAddon->GetComponentByNodeId(16);
-
-        var bestMatchIndex = uint.MaxValue;
-
-        foreach (uint index in Enumerable.Range(0, itemList->ListLength))
+        // The list reuses its rows while scrolling, so several entries can point at the same row
+        var searchedItem = FindShopItem(itemList);
+        for (var index = 0; index < itemList->ListLength; index++)
         {
-            var listItemRenderer = itemList->ItemRendererList[index].AtkComponentListItemRenderer;
+            var row = itemList->ItemRendererList[index].AtkComponentListItemRenderer;
+            SetRowHighlighted(row, [3], searchedItem != null && row == searchedItem, refreshText: true);
+        }
+    }
 
-            if (listItemRenderer == null)
+    private AtkComponentListItemRenderer* FindShopItem(AtkComponentList* itemList)
+    {
+        var name = _vendor == null ? null : _itemInfo?.Name;
+        if (name == null)
+        {
+            return null;
+        }
+
+        AtkComponentListItemRenderer* partialMatch = null;
+        for (var index = 0; index < itemList->ListLength; index++)
+        {
+            var row = itemList->ItemRendererList[index].AtkComponentListItemRenderer;
+            var itemName = GetText(row, [3]);
+            if (itemName == null)
             {
                 continue;
             }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(3);
-            if (text == null)
-            {
-                continue;
-            }
-            var itemName = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
+
             // I use a partial matching because I guess item names can be concatenated. I don't think what I came up with
             // is foolproof, but it's good enough for now. I'm trying to figure out if I can use the agent for exact name
             // matches, but what I'm seeing doesn't quite match up with what I see in CS. So until I figure that out, I'm
             // going with this.
-            if (string.Equals(_itemInfo.Name, itemName))
+            if (itemName == name)
             {
-                // if we ever find an exact match, that must be it, so highlight it and return.
-                text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                text->SetText(itemName);
-                return;
+                // if we ever find an exact match, that must be it
+                return row;
             }
-            else if (itemName.EndsWith("..."))
+
+            if (itemName.EndsWith("...") && name.StartsWith(itemName.TrimEnd('.')))
             {
-                if (_itemInfo.Name.StartsWith(itemName.TrimEnd('.')))
-                {
-                    bestMatchIndex = index;
-                }
+                partialMatch = row;
             }
         }
 
-        if (bestMatchIndex != uint.MaxValue)
-        {
-            var listItemRenderer = itemList->ItemRendererList[bestMatchIndex].AtkComponentListItemRenderer;
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(3);
-            var itemName = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-            // strangely, it doesn't seem like the list gets its color updated until we set the text below
-            text->SetText(itemName);
-        }
+        return partialMatch;
     }
 
-    private unsafe void HighlightSelectIconStringAddon()
+    private void HighlightSelectStringAddon(string name)
     {
-        var selectIconStringAddonPtr = Service.GameGui.GetAddonByName("SelectIconString");
-
-        if (selectIconStringAddonPtr == nint.Zero)
+        var addon = GetAddon(name);
+        if (addon == null)
         {
             return;
         }
 
-        var selectIconStringAddon = (AtkUnitBase*)selectIconStringAddonPtr.Address;
-
-        var componentList = selectIconStringAddon->GetComponentListById(3);
-
-        if (componentList == null)
-        {
-            return;
-        }
-
-        foreach (uint index in Enumerable.Range(0, componentList->ListLength))
-        {
-            var listItemRenderer = componentList->ItemRendererList[index].AtkComponentListItemRenderer;
-            if (listItemRenderer == null)
-            {
-                continue;
-            }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(2);
-            if (text == null)
-            {
-                continue;
-            }
-            try
-            {
-                if (IsVendorShop(text->NodeText.ToString()))
-                {
-                    text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                    return;
-                }
-            }
-            catch (NullReferenceException)
-            {
-                continue;
-            }
-        }
+        HighlightShopNames(addon->GetComponentListById(3), 2);
     }
 
-    private unsafe void HighlightSelectStringAddon()
+    private void HighlightInclusionShopAddon()
     {
-        var selectIconStringAddonPtr = Service.GameGui.GetAddonByName("SelectString");
-
-        if (selectIconStringAddonPtr == nint.Zero)
+        var addon = GetAddon("InclusionShop");
+        if (addon == null)
         {
             return;
         }
 
-        var selectIconStringAddon = (AtkUnitBase*)selectIconStringAddonPtr.Address;
-
-        var componentList = selectIconStringAddon->GetComponentListById(3);
-
-        if (componentList == null)
-        {
-            return;
-        }
-
-        foreach (uint index in Enumerable.Range(0, componentList->ListLength))
-        {
-            var listItemRenderer = componentList->ItemRendererList[index].AtkComponentListItemRenderer;
-            if (listItemRenderer == null)
-            {
-                continue;
-            }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(2);
-            if (text == null)
-            {
-                continue;
-            }
-            try
-            {
-                if (IsVendorShop(((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText()))
-                {
-                    text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                    return;
-                }
-            }
-            catch (NullReferenceException)
-            {
-                continue;
-            }
-        }
-    }
-
-    private unsafe void HighlightInclusionShopAddon(bool highlight)
-    {
-        var inclusionShopAddonPtr = Service.GameGui.GetAddonByName("InclusionShop");
-
-        if (inclusionShopAddonPtr == nint.Zero)
-        {
-            _highlightedText.Clear();
-            return;
-        }
-
-        var inclusionShopAddon = (AtkUnitBase*)inclusionShopAddonPtr.Address;
-
-        var category = (AtkComponentDropDownList*)inclusionShopAddon->GetComponentByNodeId(7);
-        var subcategory = (AtkComponentDropDownList*)inclusionShopAddon->GetComponentByNodeId(9);
-        var itemList = (AtkComponentTreeList*)inclusionShopAddon->GetComponentByNodeId(19);
-
+        var category = (AtkComponentDropDownList*)addon->GetComponentByNodeId(7);
+        var subcategory = (AtkComponentDropDownList*)addon->GetComponentByNodeId(9);
         if (category == null || subcategory == null)
         {
             return;
         }
 
-        HighlightShopNames(category->List, highlight);
-        HighlightShopNames(subcategory->List, highlight);
+        HighlightShopNames(category->List, 4);
+        HighlightShopNames(subcategory->List, 4);
+        HighlightItems((AtkComponentTreeList*)addon->GetComponentByNodeId(19), [5]);
+    }
 
+    private void HighlightShopExchangeCurrencyAddon()
+    {
+        var addon = GetAddon("ShopExchangeCurrency");
+        if (addon == null)
+        {
+            return;
+        }
+
+        // The tabs are linked last to first: others, accessories, armor, weapons
+        var tabs = addon->GetNodeById(7);
+        AtkResNode* tab = tabs == null ? null : tabs->ChildNode;
+        for (var category = 4u; category >= 1 && tab != null; category--)
+        {
+            SetButtonHighlighted(tab->GetAsAtkComponentRadioButton(), _vendor != null && _itemInfo?.SpecialShopCategory == category, hasLabel: true);
+            tab = tab->PrevSiblingNode;
+        }
+
+        var itemList = (AtkComponentTreeList*)addon->GetComponentByNodeId(19);
+        if (itemList == null)
+        {
+            itemList = (AtkComponentTreeList*)addon->GetComponentByNodeId(20);
+        }
+
+        HighlightItems(itemList, [3, 8]);
+    }
+
+    private void HighlightShopExchangeItemAddon()
+    {
+        var addon = GetAddon("ShopExchangeItem");
+        if (addon == null)
+        {
+            return;
+        }
+
+        HighlightItems((AtkComponentTreeList*)addon->GetComponentByNodeId(20), [7]);
+    }
+
+    private void HighlightCollectablesShopAddon()
+    {
+        var addon = GetAddon("CollectablesShop");
+        if (addon == null)
+        {
+            return;
+        }
+
+        var hasTarget = TryGetCollectablesTarget(out var jobButtonId, out var turnIn);
+        for (var buttonId = (uint)CollectablesShopIconIndex.Carpentry; buttonId <= (uint)CollectablesShopIconIndex.Fisher; buttonId++)
+        {
+            SetButtonHighlighted((AtkComponentRadioButton*)addon->GetComponentByNodeId(buttonId), hasTarget && buttonId == jobButtonId, hasLabel: false);
+        }
+
+        var itemList = (AtkComponentTreeList*)addon->GetComponentByNodeId(28);
         if (itemList == null)
         {
             return;
         }
 
+        AtkComponentListItemRenderer* turnInRow = null;
         foreach (var item in itemList->Items)
         {
-            var listItemRenderer = item.Value->Renderer;
-            if (listItemRenderer == null)
+            var row = item.Value->Renderer;
+            if (hasTarget && turnInRow == null && GetText(row, [4])?.Split(" ")[0] == turnIn)
             {
-                continue;
+                turnInRow = row;
             }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(5);
-            if (text == null)
-            {
-                continue;
-            }
-            var itemName = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            var isTarget = highlight && itemName == _itemInfo?.Name;
-            var changed = SetHighlighted(text, isTarget);
-            // A restored row is only refreshed while it still shows the text we set
-            if (isTarget || (changed && text->NodeText.ToString() == itemName))
-            {
-                // strangely, it doesn't seem like the list gets its color updated until we set the text below
-                text->SetText(itemName);
-            }
+        }
+
+        foreach (var item in itemList->Items)
+        {
+            var row = item.Value->Renderer;
+            SetRowHighlighted(row, [4], turnInRow != null && row == turnInRow, refreshText: true);
         }
     }
 
-    private unsafe void HighlightShopNames(AtkComponentList* list, bool highlight)
+    // The job button is named by the exchange, e.g. "Oddly Specific Materials Exchange (Carpentry)"
+    private bool TryGetCollectablesTarget(out uint jobButtonId, out string turnIn)
     {
-        foreach (uint index in Enumerable.Range(0, list->ListLength))
-        {
-            var listItemRenderer = list->ItemRendererList[index].AtkComponentListItemRenderer;
-            if (listItemRenderer == null)
-            {
-                continue;
-            }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(4);
-            if (text == null)
-            {
-                continue;
-            }
-            var textValue = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            _ = SetHighlighted(text, highlight && IsVendorShop(textValue));
-        }
-    }
+        jobButtonId = 0;
+        turnIn = string.Empty;
 
-    // Returns true when the node's color changed
-    private unsafe bool SetHighlighted(AtkTextNode* text, bool highlighted)
-    {
-        var key = (nint)text;
-        var isOurs = _highlightedText.TryGetValue(key, out var saved) && text->TextColor.RGBA == saved.Highlight;
-        if (!highlighted)
-        {
-            if (!_highlightedText.Remove(key) || !isOurs)
-            {
-                return false;
-            }
-
-            text->TextColor.RGBA = saved.Original;
-            return true;
-        }
-
-        var highlight = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor).RGBA;
-        if (text->TextColor.RGBA == highlight)
+        var costs = _vendor?.Costs;
+        var shopNames = _vendor?.ShopName?.Split("\n");
+        if (costs == null || costs.Count == 0 || shopNames == null || shopNames.Length < 2)
         {
             return false;
         }
 
-        _highlightedText[key] = (isOurs ? saved.Original : text->TextColor.RGBA, highlight);
-        text->TextColor.RGBA = highlight;
+        var start = shopNames[1].IndexOf(OddlySpecificExchange, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return false;
+        }
+
+        var job = shopNames[1][(start + OddlySpecificExchange.Length)..].Split(")")[0];
+        if (!Enum.TryParse(job, out CollectablesShopIconIndex jobButton))
+        {
+            return false;
+        }
+
+        jobButtonId = (uint)jobButton;
+        turnIn = costs[0].Name.Split(" min ")[0];
         return true;
     }
 
-    private unsafe void HighlightShopExchangeCurrencyAddon()
+    private void HighlightShopNames(AtkComponentList* list, uint textNodeId)
     {
-        var shopExchangeCurrencyAddonPtr = Service.GameGui.GetAddonByName("ShopExchangeCurrency");
-
-        if (shopExchangeCurrencyAddonPtr == nint.Zero)
+        if (list == null || list->ItemRendererList == null)
         {
             return;
         }
 
-        var shopExchangeCurrencyAddon = (AtkUnitBase*)shopExchangeCurrencyAddonPtr.Address;
-
-
-        // highlight tab
-        var tabs = (AtkResNode*)shopExchangeCurrencyAddon->GetNodeById(7);
-
-        if (tabs != null)
+        for (var index = 0; index < list->ListLength; index++)
         {
-            AtkResNode* othersTab = tabs->ChildNode;
-            AtkResNode* accessoriesTab = othersTab->PrevSiblingNode;
-            AtkResNode* armorTab = accessoriesTab->PrevSiblingNode;
-            AtkResNode* weaponsTab = armorTab->PrevSiblingNode;
-            if (othersTab != null && _itemInfo?.SpecialShopCategory == 4)
-            {
-                othersTab->GetAsAtkComponentRadioButton()->GetTextNodeById(2)->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-            }
-            if (accessoriesTab != null && _itemInfo?.SpecialShopCategory == 3)
-            {
-                accessoriesTab->GetAsAtkComponentRadioButton()->GetTextNodeById(2)->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-            }
-            if (armorTab != null && _itemInfo?.SpecialShopCategory == 2)
-            {
-                armorTab->GetAsAtkComponentRadioButton()->GetTextNodeById(2)->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-            }
-            if (weaponsTab != null && _itemInfo?.SpecialShopCategory == 1)
-            {
-                weaponsTab->GetAsAtkComponentRadioButton()->GetTextNodeById(2)->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-            }
+            var row = list->ItemRendererList[index].AtkComponentListItemRenderer;
+            SetRowHighlighted(row, [textNodeId], IsVendorShop(GetText(row, [textNodeId])), refreshText: false);
         }
+    }
 
-        // highlight item in list
-        var itemList = (AtkComponentTreeList*)shopExchangeCurrencyAddon->GetComponentByNodeId(19);
-
-        if (itemList == null)
-        {
-            itemList = (AtkComponentTreeList*)shopExchangeCurrencyAddon->GetComponentByNodeId(20);
-        }
-
+    private void HighlightItems(AtkComponentTreeList* itemList, ReadOnlySpan<uint> textNodeIds)
+    {
         if (itemList == null)
         {
             return;
@@ -388,183 +365,388 @@ internal class HighlightMenus : IDisposable
 
         foreach (var item in itemList->Items)
         {
-            var listItemRenderer = item.Value->Renderer;
-            if (listItemRenderer == null)
+            var row = item.Value->Renderer;
+            SetRowHighlighted(row, textNodeIds, IsSearchedItem(GetText(row, textNodeIds)), refreshText: true);
+        }
+    }
+
+    private void SetRowHighlighted(AtkComponentListItemRenderer* row, ReadOnlySpan<uint> textNodeIds, bool highlighted, bool refreshText)
+    {
+        SetNodeHighlighted((AtkComponentBase*)row, highlighted && _useRows, RowOpacity);
+        SetTextHighlighted(GetTextNode(row, textNodeIds), highlighted && !_useRows, refreshText);
+    }
+
+    // As text, a tab gets its label colored and a job button, which has none, its background
+    private void SetButtonHighlighted(AtkComponentRadioButton* button, bool highlighted, bool hasLabel)
+    {
+        if (button == null)
+        {
+            return;
+        }
+
+        var background = button->ButtonBGNode;
+        SetNodeHighlighted((AtkComponentBase*)button, highlighted && _useRows, ButtonOpacity, background);
+        if (hasLabel)
+        {
+            SetTextHighlighted(button->GetTextNodeById(2), highlighted && !_useRows, refreshText: false);
+        }
+        else if (background != null)
+        {
+            _ = SetColorHighlighted(background, &background->Color, highlighted && !_useRows);
+        }
+    }
+
+    // An item name only shows a new color once its text is set again
+    private void SetTextHighlighted(AtkTextNode* text, bool highlighted, bool refreshText)
+    {
+        if (text == null)
+        {
+            return;
+        }
+
+        var changed = SetColorHighlighted((AtkResNode*)text, &text->TextColor, highlighted);
+        if (!refreshText || (!highlighted && !changed))
+        {
+            return;
+        }
+
+        // A name that got its color back is left alone once the game has written the row again
+        var plainText = GetText(text);
+        if (highlighted || text->NodeText.ToString() == plainText)
+        {
+            text->SetText(plainText);
+        }
+    }
+
+    // Returns true when the color changed
+    private bool SetColorHighlighted(AtkResNode* node, ByteColor* color, bool highlighted)
+    {
+        var key = (nint)color;
+        var isOurs = _recolored.TryGetValue(key, out var saved) && color->RGBA == saved.Highlight;
+        if (!highlighted)
+        {
+            if (!_recolored.Remove(key) || !isOurs)
             {
-                continue;
+                return false;
             }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(3);
-            if (text == null)
+
+            color->RGBA = saved.Original;
+            return true;
+        }
+
+        _highlightsShown = true;
+        var highlight = Service.Configuration.ShopHighlightColor.ToByteColor().RGBA;
+        if (color->RGBA == highlight)
+        {
+            return false;
+        }
+
+        var addon = (nint)RaptureAtkUnitManager.Instance()->GetAddonByNode(node);
+        _recolored[key] = (addon, isOurs ? saved.Original : color->RGBA, highlight);
+        color->RGBA = highlight;
+        return true;
+    }
+
+    // A row highlight is a node of our own, so nothing of the game's has to be changed and put back
+    private void SetNodeHighlighted(AtkComponentBase* component, bool highlighted, byte opacity, AtkResNode* background = null)
+    {
+        if (component == null || component->UldManager.NodeList == null)
+        {
+            return;
+        }
+
+        var highlight = FindHighlight(component);
+        if (!highlighted)
+        {
+            if (highlight != null && highlight->NodeFlags.HasFlag(NodeFlags.Visible))
             {
-                text = (AtkTextNode*)listItemRenderer->GetTextNodeById(8);
+                highlight->ToggleVisibility(false);
             }
-            if (text == null)
+
+            return;
+        }
+
+        if (highlight == null)
+        {
+            highlight = CreateHighlight(component, IsDrawable(background) ? background : FindBackground(component), opacity);
+            if (highlight == null)
             {
-                continue;
-            }
-            var itemName = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            if (itemName == _itemInfo?.Name)
-            {
-                text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                // strangely, it doesn't seem like the list gets its color updated until we set the text below
-                text->SetText(itemName);
                 return;
+            }
+        }
+
+        UpdateHighlight(highlight);
+        _highlightsShown = true;
+    }
+
+    private static AtkResNode* FindHighlight(AtkComponentBase* component)
+    {
+        for (var index = 0; index < component->UldManager.NodeListCount; index++)
+        {
+            var node = component->UldManager.NodeList[index];
+            if (node != null && node->NodeId == HighlightNodeId)
+            {
+                return node;
+            }
+        }
+
+        return null;
+    }
+
+    // A row's largest nine grid is the bar the game shows on hover, a button's is its background
+    private static AtkResNode* FindBackground(AtkComponentBase* component)
+    {
+        AtkResNode* background = null;
+        for (var index = 0; index < component->UldManager.NodeListCount; index++)
+        {
+            var node = component->UldManager.NodeList[index];
+            if (IsDrawable(node) && node->NodeId != HighlightNodeId && (background == null || Rank(node).CompareTo(Rank(background)) > 0))
+            {
+                background = node;
+            }
+        }
+
+        return background;
+    }
+
+    private static (bool IsNineGrid, int Area) Rank(AtkResNode* node)
+    {
+        return (node->Type == NodeType.NineGrid, node->Width * node->Height);
+    }
+
+    private static bool IsDrawable(AtkResNode* node)
+    {
+        if (node == null)
+        {
+            return false;
+        }
+
+        return node->Type switch
+        {
+            NodeType.NineGrid => ((AtkNineGridNode*)node)->PartsList != null,
+            NodeType.Image => ((AtkImageNode*)node)->PartsList != null,
+            _ => false,
+        };
+    }
+
+    private AtkResNode* CreateHighlight(AtkComponentBase* component, AtkResNode* background, byte opacity)
+    {
+        if (background == null)
+        {
+            ReportMissingBackground(component);
+            return null;
+        }
+
+        var highlight = background->Type == NodeType.NineGrid
+            ? (AtkResNode*)IMemorySpace.GetUISpace()->Create<AtkNineGridNode>()
+            : (AtkResNode*)IMemorySpace.GetUISpace()->Create<AtkImageNode>();
+        if (highlight == null)
+        {
+            return null;
+        }
+
+        highlight->Type = background->Type;
+        highlight->NodeId = HighlightNodeId;
+        highlight->NodeFlags = NodeFlags.AnchorTop | NodeFlags.AnchorLeft | NodeFlags.Enabled;
+        // Black plus an add color draws the texture's shape in exactly that color
+        highlight->Color = new ByteColor { A = opacity };
+        MatchBackground(highlight, background);
+
+        // The previous sibling is drawn next, which puts this right on top of the background
+        highlight->ParentNode = background->ParentNode;
+        highlight->NextSiblingNode = background;
+        highlight->PrevSiblingNode = background->PrevSiblingNode;
+        if (background->PrevSiblingNode != null)
+        {
+            background->PrevSiblingNode->NextSiblingNode = highlight;
+        }
+
+        background->PrevSiblingNode = highlight;
+        if (CountsChildren(highlight->ParentNode))
+        {
+            highlight->ParentNode->ChildCount++;
+        }
+
+        highlight->IsDirty = true;
+        component->UldManager.UpdateDrawNodeList();
+        if (FindHighlight(component) == highlight)
+        {
+            return highlight;
+        }
+
+        // Never seen, but a node the game does not pick up would be created again every frame
+        RemoveHighlight(component, highlight);
+        _nodesRejected = true;
+        Service.PluginLog.Error("The game did not take the menu highlight node, menu highlights use the text color until the plugin is reloaded");
+        return null;
+    }
+
+    private static void UpdateHighlight(AtkResNode* highlight)
+    {
+        var background = highlight->NextSiblingNode;
+        if (IsDrawable(background) && background->Type == highlight->Type)
+        {
+            MatchBackground(highlight, background);
+        }
+
+        var color = Service.Configuration.ShopHighlightColor;
+        highlight->AddRed = (short)(color.X * 255);
+        highlight->AddGreen = (short)(color.Y * 255);
+        highlight->AddBlue = (short)(color.Z * 255);
+        if (!highlight->NodeFlags.HasFlag(NodeFlags.Visible))
+        {
+            highlight->ToggleVisibility(true);
+        }
+    }
+
+    private static void MatchBackground(AtkResNode* highlight, AtkResNode* background)
+    {
+        if (highlight->X != background->X || highlight->Y != background->Y)
+        {
+            highlight->SetPositionFloat(background->X, background->Y);
+        }
+
+        if (highlight->Width != background->Width)
+        {
+            highlight->SetWidth(background->Width);
+        }
+
+        if (highlight->Height != background->Height)
+        {
+            highlight->SetHeight(background->Height);
+        }
+
+        if (highlight->ScaleX != background->ScaleX || highlight->ScaleY != background->ScaleY)
+        {
+            highlight->SetScale(background->ScaleX, background->ScaleY);
+        }
+
+        if (highlight->OriginX != background->OriginX || highlight->OriginY != background->OriginY)
+        {
+            highlight->SetOrigin(background->OriginX, background->OriginY);
+        }
+
+        if (background->Type == NodeType.NineGrid)
+        {
+            var from = (AtkNineGridNode*)background;
+            var to = (AtkNineGridNode*)highlight;
+            to->PartsList = from->PartsList;
+            to->PartId = from->PartId;
+            to->TopOffset = from->TopOffset;
+            to->BottomOffset = from->BottomOffset;
+            to->LeftOffset = from->LeftOffset;
+            to->RightOffset = from->RightOffset;
+            to->BlendMode = from->BlendMode;
+            to->PartsTypeRenderType = from->PartsTypeRenderType;
+        }
+        else
+        {
+            var from = (AtkImageNode*)background;
+            var to = (AtkImageNode*)highlight;
+            to->PartsList = from->PartsList;
+            to->PartId = from->PartId;
+            to->WrapMode = from->WrapMode;
+            to->Flags = from->Flags;
+        }
+    }
+
+    private static void RemoveHighlight(AtkComponentBase* component, AtkResNode* highlight)
+    {
+        if (highlight->PrevSiblingNode != null)
+        {
+            highlight->PrevSiblingNode->NextSiblingNode = highlight->NextSiblingNode;
+        }
+
+        if (highlight->NextSiblingNode != null)
+        {
+            highlight->NextSiblingNode->PrevSiblingNode = highlight->PrevSiblingNode;
+        }
+
+        if (CountsChildren(highlight->ParentNode))
+        {
+            highlight->ParentNode->ChildCount--;
+        }
+
+        component->UldManager.UpdateDrawNodeList();
+
+        // The parts list is the component's, the node must not take it along
+        if (highlight->Type == NodeType.NineGrid)
+        {
+            ((AtkNineGridNode*)highlight)->PartsList = null;
+        }
+        else
+        {
+            ((AtkImageNode*)highlight)->PartsList = null;
+        }
+
+        highlight->Destroy(true);
+    }
+
+    // A component node does not count the nodes of its component as children
+    private static bool CountsChildren(AtkResNode* parent)
+    {
+        return parent != null && (ushort)parent->Type < 1000;
+    }
+
+    private static void RemoveHighlights(AtkUnitBase* addon)
+    {
+        if (addon != null)
+        {
+            RemoveHighlights(&addon->UldManager);
+        }
+    }
+
+    // Highlights only ever sit inside components: rows, tabs and buttons
+    private static void RemoveHighlights(AtkUldManager* manager)
+    {
+        if (manager->NodeList == null)
+        {
+            return;
+        }
+
+        for (var index = 0; index < manager->NodeListCount; index++)
+        {
+            var node = manager->NodeList[index];
+            if (node == null || (ushort)node->Type < 1000)
+            {
+                continue;
+            }
+
+            var component = ((AtkComponentNode*)node)->Component;
+            if (component == null || component->UldManager.NodeList == null)
+            {
+                continue;
+            }
+
+            RemoveHighlights(&component->UldManager);
+            var highlight = FindHighlight(component);
+            if (highlight != null)
+            {
+                RemoveHighlight(component, highlight);
             }
         }
     }
 
-    private unsafe void HighlightShopExchangeItemAddon()
+    private void ReportMissingBackground(AtkComponentBase* component)
     {
-        var shopExchangeItemAddonPtr = Service.GameGui.GetAddonByName("ShopExchangeItem");
-
-        if (shopExchangeItemAddonPtr == nint.Zero)
+        var addon = RaptureAtkUnitManager.Instance()->GetAddonByNode((AtkResNode*)component->OwnerNode);
+        var name = addon == null ? "an unknown window" : addon->NameString;
+        if (_addonsWithoutBackground.Add(name))
         {
-            return;
-        }
-
-        var shopExchangeItemAddon = (AtkUnitBase*)shopExchangeItemAddonPtr.Address;
-
-        var itemList = (AtkComponentTreeList*)shopExchangeItemAddon->GetComponentByNodeId(20);
-
-        if (itemList == null)
-        {
-            return;
-        }
-
-        foreach (var item in itemList->Items)
-        {
-            var listItemRenderer = item.Value->Renderer;
-            if (listItemRenderer == null)
-            {
-                continue;
-            }
-            var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(7);
-            if (text == null)
-            {
-                continue;
-            }
-            var itemName = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText();
-            if (itemName == _itemInfo?.Name)
-            {
-                text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                // strangely, it doesn't seem like the list gets its color updated until we set the text below
-                text->SetText(itemName);
-                return;
-            }
+            Service.PluginLog.Warning($"Found nothing to build a menu highlight from in {name}");
         }
     }
 
-    private unsafe void HighlightCollectablesShopAddon()
+    private void OnAddonPreFinalize(AddonEvent type, AddonArgs args)
     {
-        var collectablesShopAddonPtr = Service.GameGui.GetAddonByName("CollectablesShop");
+        var addon = args.Addon.Address;
+        RemoveHighlights((AtkUnitBase*)addon);
 
-        if (collectablesShopAddonPtr == nint.Zero)
+        // The colors go away with the window
+        foreach (var color in _recolored.Where(entry => entry.Value.Addon == addon).Select(entry => entry.Key).ToArray())
         {
-            return;
+            _ = _recolored.Remove(color);
         }
-
-        var collectablesShopAddon = (AtkUnitBase*)collectablesShopAddonPtr.Address;
-
-        try
-        {
-            var shop = _vendor;
-            if (shop?.ShopName?.Contains("Oddly Specific Materials Exchange") != true)
-            {
-                return;
-            }
-
-            var shopType = shop.ShopName.Split("\n")[1].Split("Oddly Specific Materials Exchange (")[1].Split(")")[0];
-            var index = Enum.GetValues<CollectablesShopIconIndex>()[Enum.GetNames<CollectablesShopIconIndex>().ToList().FindIndex(e => e == shopType)];
-            var itemCost = shop.Costs[0].Name.Split(" min ")[0];
-
-            var radioButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId((uint)index);
-            radioButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-
-            var itemList = (AtkComponentTreeList*)collectablesShopAddon->GetComponentByNodeId(28);
-
-            if (itemList == null)
-            {
-                return;
-            }
-
-            foreach (var item in itemList->Items)
-            {
-                var listItemRenderer = item.Value->Renderer;
-                if (listItemRenderer == null)
-                {
-                    continue;
-                }
-                var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(4);
-                if (text == null)
-                {
-                    continue;
-                }
-                var itemName = ((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText().Split(" ")[0];
-                if (itemName == itemCost)
-                {
-                    text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-                    // strangely, it doesn't seem like the list gets its color updated until we set the text below
-                    text->SetText(((ReadOnlySeStringSpan)text->NodeText.AsSpan()).ExtractText());
-                    return;
-                }
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
-
-        //var carpenterButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(3);
-        //carpenterButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var blacksmithButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(4);
-        //blacksmithButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var armorerButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(5);
-        //armorerButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var goldsmithButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(6);
-        //goldsmithButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var leatherworkerButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(7);
-        //leatherworkerButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var weaverButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(8);
-        //weaverButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var alchemistButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(9);
-        //alchemistButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var culinarianButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(10);
-        //culinarianButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var minerButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(11);
-        //minerButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var botanistButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(12);
-        //botanistButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //var fisherButton = (AtkComponentRadioButton*)collectablesShopAddon->GetComponentByNodeId(13);
-        //fisherButton->ButtonBGNode->Color = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-
-
-        //var itemList = (AtkComponentTreeList*)collectablesShopAddon->GetComponentByNodeId(28);
-
-        //if (itemList == null)
-        //{
-        //    return;
-        //}
-
-        //foreach (var item in itemList->Items)
-        //{
-        //    var listItemRenderer = item.Value->Renderer;
-        //    if (listItemRenderer == null)
-        //    {
-        //        continue;
-        //    }
-        //    var text = (AtkTextNode*)listItemRenderer->GetTextNodeById(7);
-        //    if (text == null)
-        //    {
-        //        continue;
-        //    }
-        //    var itemName = SeString.Parse(text->GetText()).TextValue;
-        //    if (itemName == _itemName)
-        //    {
-        //        text->TextColor = Dalamud.Utility.Numerics.VectorExtensions.ToByteColor(Service.Configuration.ShopHighlightColor);
-        //        // strangely, it doesn't seem like the list gets its color updated until we set the text below
-        //        text->SetText(SeString.Parse(text->GetText()).TextValue);
-        //    }
-        //}
     }
 
     public void SetItemInfo(ItemInfo item)
@@ -584,5 +766,20 @@ internal class HighlightMenus : IDisposable
     public void Dispose()
     {
         Service.Framework.Update -= Framework_OnUpdate;
+        Service.AddonLifecycle.UnregisterListener(OnAddonPreFinalize);
+
+        // Dalamud only disposes off the framework thread while it shuts down
+        if (!ThreadSafety.IsMainThread)
+        {
+            return;
+        }
+
+        // One pass without a vendor gives the text colors back
+        _vendor = null;
+        UpdateHighlights();
+        foreach (var name in AddonNames)
+        {
+            RemoveHighlights(Service.GameGui.GetAddonByName<AtkUnitBase>(name));
+        }
     }
 }

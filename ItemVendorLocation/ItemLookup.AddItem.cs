@@ -36,7 +36,7 @@ public partial class ItemLookup
         }
     }
 
-    private void AddGilShopItem(GilShop gilShop, ENpcBase npcBase, ENpcResident resident, string shop = null)
+    private void AddGilShopItem(GilShop gilShop, ENpcBase npcBase, ENpcResident resident, string? shop = null)
     {
         for (ushort i = 0; ; i++)
         {
@@ -145,7 +145,7 @@ public partial class ItemLookup
         }
     }
 
-    private void AddItemsInPrehandler(PreHandler preHandler, ENpcBase npcBase, ENpcResident resident)
+    private void AddItemsInPrehandler(PreHandler preHandler, ENpcBase npcBase, ENpcResident resident, string? topic = null)
     {
         var target = preHandler.Target.RowId;
         if (target == 0)
@@ -156,14 +156,14 @@ public partial class ItemLookup
         if (MatchEventHandlerType(target, EventHandlerType.GilShop))
         {
             var gilShop = _gilShops.GetRow(target);
-            AddGilShopItem(gilShop, npcBase, resident);
+            AddGilShopItem(gilShop, npcBase, resident, topic);
             return;
         }
 
         if (MatchEventHandlerType(target, EventHandlerType.SpecialShop))
         {
             var specialShop = _specialShops.GetRow(target);
-            AddSpecialItem(specialShop, npcBase, resident);
+            AddSpecialItem(specialShop, npcBase, resident, shop: topic == null ? null : $"{topic}\n{specialShop.Name.ExtractText()}");
             return;
         }
 
@@ -203,7 +203,7 @@ public partial class ItemLookup
             if (MatchEventHandlerType(data, EventHandlerType.PreHandler))
             {
                 var preHandler = _preHandlers.GetRow(data);
-                AddItemsInPrehandler(preHandler, npcBase, resident);
+                AddItemsInPrehandler(preHandler, npcBase, resident, topicSelect.Name.ExtractText());
                 continue;
             }
         }

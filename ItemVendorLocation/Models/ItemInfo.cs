@@ -48,6 +48,25 @@ namespace ItemVendorLocation.Models
         {
         }
 
+        // The same item without the given npcs, null when they are its only vendors
+        public ItemInfo? WithoutVendors(HashSet<uint> npcIds)
+        {
+            if (NpcInfos == null || !NpcInfos.Any(npc => npcIds.Contains(npc.Id)))
+            {
+                return this;
+            }
+
+            var vendors = NpcInfos.Where(npc => !npcIds.Contains(npc.Id)).ToList();
+            if (vendors.Count == 0)
+            {
+                return null;
+            }
+
+            var item = (ItemInfo)MemberwiseClone();
+            item.NpcInfos = vendors;
+            return item;
+        }
+
         private unsafe void FilterGCResults()
         {
             if (!Service.Configuration.FilterGCResults)

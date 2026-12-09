@@ -51,6 +51,8 @@ In addition, there is a chat command that can be used i.e. `/pvendor bronze chas
 | `ItemVendorLocation.GetVendorLocation` | `uint npcId` | `(uint territory, (float x, float y))?` |
 
 - `HasVendors` is true when the plugin knows at least one vendor for the item, which is when the context menu option is offered.
+- While the user has the Exclude Irregular Tomestone Vendors setting on, none of these calls report the itinerant moogles as
+vendors.
 - `GetItemVendors.V2` returns one row per vendor, or null if the item has none. `GetVendorLocation.V2` returns null if the
 NPC has no known location.
 - `x` and `y` are map coordinates, the ones the game shows on the map. In the V2 calls they belong to `map`.

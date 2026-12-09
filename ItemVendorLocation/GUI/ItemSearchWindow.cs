@@ -13,7 +13,9 @@ public class ItemSearchWindow : ThemedWindow
 {
     private string searchName = "";
     private int selectedItem = -1;
-    private ItemInfo[]? allItems;
+    // The lookup's item set allItems was sorted from, a different one while vendors are excluded
+    private Dictionary<uint, ItemInfo>? lookupItems;
+    private ItemInfo[] allItems = [];
     // What the list shows, and the search text it was built for
     private string? listedSearch;
     private ItemInfo[] listedItems = [];
@@ -31,9 +33,16 @@ public class ItemSearchWindow : ThemedWindow
     {
         ImGui.SetNextItemWidth(-1);
         _ = ImGui.InputTextWithHint("##ItemNameSearchFilter", "Search", ref searchName, 60);
+        var items = Service.Plugin.ItemLookup.GetItems();
+        if (lookupItems != items)
+        {
+            lookupItems = items;
+            allItems = items.Values.OrderBy(i => i.Name).ToArray();
+            listedSearch = null;
+        }
+
         if (listedSearch != searchName)
         {
-            allItems ??= Service.Plugin.ItemLookup.GetItems().Values.OrderBy(i => i.Name).ToArray();
             listedSearch = searchName;
             listedItems = allItems.Where(i => i.Name != null && i.Name.Contains(searchName, StringComparison.CurrentCultureIgnoreCase)).ToArray();
             listedNames = listedItems.Select(i => i.Name!).ToArray();

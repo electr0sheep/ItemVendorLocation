@@ -24,6 +24,8 @@ internal unsafe class HighlightMenus : IDisposable
     private const byte ButtonOpacity = 110;
     // The Shop window's values hold one item id per list entry, starting here
     private const int ShopItemIdValues = 441;
+    // The texture the game draws the bar of a hovered or selected list row from
+    private const string HoverBarTexture = "ListItemA";
     private const string OddlySpecificExchange = "Oddly Specific Materials Exchange (";
 
     private static readonly string[] AddonNames =
@@ -501,7 +503,7 @@ internal unsafe class HighlightMenus : IDisposable
         return null;
     }
 
-    // A row's largest nine grid is the bar the game shows on hover, a button's is its background
+    // A row's hover bar when it has one, else the largest nine grid, which is a button's background
     private static AtkResNode* FindBackground(AtkComponentBase* component)
     {
         AtkResNode* background = null;
@@ -517,9 +519,40 @@ internal unsafe class HighlightMenus : IDisposable
         return background;
     }
 
-    private static (bool IsNineGrid, int Area) Rank(AtkResNode* node)
+    private static (bool IsHoverBar, bool IsNineGrid, int Area) Rank(AtkResNode* node)
     {
-        return (node->Type == NodeType.NineGrid, node->Width * node->Height);
+        return (UsesHoverBarTexture(node), node->Type == NodeType.NineGrid, node->Width * node->Height);
+    }
+
+    // Rows hold other nine grids of the same size, such as a separator line
+    private static bool UsesHoverBarTexture(AtkResNode* node)
+    {
+        if (node->Type != NodeType.NineGrid)
+        {
+            return false;
+        }
+
+        var nineGrid = (AtkNineGridNode*)node;
+        var parts = nineGrid->PartsList;
+        if (parts == null || parts->Parts == null || nineGrid->PartId >= parts->PartCount)
+        {
+            return false;
+        }
+
+        var asset = parts->Parts[nineGrid->PartId].UldAsset;
+        if (asset == null || asset->AtkTexture.TextureType != TextureType.Resource)
+        {
+            return false;
+        }
+
+        var texture = asset->AtkTexture.Resource;
+        if (texture == null || texture->TexFileResourceHandle == null)
+        {
+            return false;
+        }
+
+        var path = texture->TexFileResourceHandle->ResourceHandle.FileName.ToString();
+        return path.Contains(HoverBarTexture, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsDrawable(AtkResNode* node)

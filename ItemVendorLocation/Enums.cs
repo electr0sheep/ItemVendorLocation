@@ -25,6 +25,12 @@ public enum ThemeMode
     Dark = 2,
 }
 
+public enum MenuHighlightStyle
+{
+    Row = 0,
+    Text = 1,
+}
+
 public enum CollectablesShopIconIndex : uint
 {
     Carpenter, Carpentry = 3,

@@ -24,6 +24,7 @@ public class PluginConfiguration : IPluginConfiguration
     public bool HighlightSelectedNpc { get; set; } = true;
     public ObjectHighlightColor HighlightColor { get; set; } = ObjectHighlightColor.Red;
     public bool HighlightMenuSelections { get; set; } = true;
+    public MenuHighlightStyle MenuHighlightStyle { get; set; } = MenuHighlightStyle.Row;
     public Vector4 ShopHighlightColor { get; set; } = ImGuiColors.DalamudRed;
     public VirtualKey SearchDisplayModifier { get; set; } = VirtualKey.NO_KEY;
     public AccentColor Accent { get; set; } = AccentColor.Gold;
